@@ -63,6 +63,9 @@ class ParticipatingSchools extends Component
 
     public ?int $paymentTeacherId = null;
 
+    /** Shown in the Payment modal heading so the EM knows which school they're recording for. */
+    public string $paymentSchoolName = '';
+
     public string $paymentFeeType = 'registration';
 
     public string $paymentType = '';
@@ -130,6 +133,7 @@ class ParticipatingSchools extends Component
 
         $this->paymentSchoolId = $schoolId;
         $this->paymentTeacherId = $teacherId;
+        $this->paymentSchoolName = (string) School::find($schoolId)?->name;
         $this->paymentFeeType = ($this->version->collectsParticipationFees() ? FeeType::Participation : FeeType::Registration)->value;
         $this->paymentType = '';
         $this->amount = '';

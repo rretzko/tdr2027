@@ -157,6 +157,19 @@ test('a lump-sum payment recorded via savePayment does not count toward the bala
         ->assertSee('20.00 due'); // full balance still due — the payment is unallocated
 });
 
+test('openPayment sets the school name shown in the Record Payment heading', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version);
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->assertSet('paymentSchoolName', $school->name)
+        ->assertSee('Record Payment');
+});
+
 test('togglePacket creates a received packet row and toggling again clears it', function () {
     $founder = makeFounder();
     actingAs($founder);
