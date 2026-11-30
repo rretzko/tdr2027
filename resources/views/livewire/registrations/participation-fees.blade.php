@@ -147,7 +147,7 @@
                 @endforeach
             </flux:table.rows>
         </flux:table>
-        <flux:text size="sm" class="mt-2 text-zinc-500">To record a check or cash payment, or a refund, choose Manage, then Record Payment.</flux:text>
+        <flux:text size="sm" class="mt-2 text-zinc-500">To record a check or cash payment, or a refund, choose Manage, then Record Check / Cash.</flux:text>
     @endif
 
     @if ($registrationRows->isNotEmpty())

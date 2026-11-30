@@ -373,9 +373,15 @@
                             <flux:button size="sm" variant="primary" icon="credit-card" wire:click="payNow('housing')">Pay Housing Fee</flux:button>
                         @endif
                     @endif
-                    <flux:button size="sm" variant="ghost" icon="plus" wire:click="recordPayment">Record Payment</flux:button>
+                    <flux:button size="sm" variant="filled" icon="banknotes" wire:click="recordPayment">Record Check / Cash</flux:button>
                 </div>
             </div>
+
+            @if ($registrationFeeDue || $participationFeeDue || $housingFeeDue)
+                <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400 mb-2">
+                    Pay online, or record a check or cash payment you collected.
+                </flux:text>
+            @endif
 
             @if ($confirmingFeeTypes !== [])
                 {{-- Ask the vendor on arrival, then every 10 seconds, until the payment is confirmed. --}}
