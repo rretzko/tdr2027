@@ -463,6 +463,40 @@ numbers. They decide and refund through their own Square or PayPal account.
   those invoices include a storage line unless the Event's rate is marked
   storage-included.
 
+### 11.1 Publishing the user guides
+
+The sidebar's **User Guides** links don't read `docs/user-guides/*.md`. They
+redirect to PDFs on S3 at `tutorials/user-guides/<guide>.pdf`, where `<guide>`
+is `student-guide`, `teacher-guide`, `adjudicator-guide` or
+`event-manager-guide`. Editing the Markdown and deploying changes nothing users
+see. The production bucket is `auditionsuite-production` (the guides were last
+uploaded there on 2026-11-30); staging has no guide PDFs. There's no
+Registration Manager guide: their pages are in the Event Manager Guide, §16.
+
+After any guide change:
+
+1. **Edit the Markdown** in `docs/user-guides/` on a `docs/*` branch.
+2. **Rebuild the PDF.** Put the Markdown into the previous build's styled HTML
+   and print it with headless Edge:
+   `msedge.exe --headless --disable-gpu --no-pdf-header-footer
+   --virtual-time-budget=10000 --print-to-pdf=<out.pdf> file:///<guide>.html`.
+   Don't use the browser's Print dialog; it adds blank pages at the end. The
+   build script isn't in the repo, so ask Claude Code to rebuild it the same way.
+3. **Check it.** Compare the new HTML with the last build: only the edited
+   paragraphs should differ. Look at every page and the page count.
+4. **Rebuild the Word copy** (`teacher-guide.docx`, `student-guide.docx`), using
+   `student-guide.docx` as the style template.
+5. **Commit** the `.md`, `.pdf` and `.docx` files together.
+6. **Upload**, which is the step that publishes it:
+
+   ```bash
+   aws s3 cp docs/user-guides/<guide>.pdf s3://auditionsuite-production/tutorials/user-guides/<guide>.pdf --content-type application/pdf
+   aws s3 ls s3://auditionsuite-production/tutorials/user-guides/
+   ```
+
+   Check that the listed sizes match the committed files. The old copy can be
+   restored from S3 versioning.
+
 ---
 
 ## 12. The season, step by step
@@ -678,6 +712,7 @@ Update this file in the same branch as any change that:
 - adds a scheduled job, queued job, artisan command or Founder screen;
 - adds an environment variable or outside service;
 - changes how deploys, migrations or payments work;
+- changes a user guide (rebuild and upload its PDF, §11.1);
 - fixes a support problem that could happen again (add a row to §13).
 
 Change **Last reviewed** at the top whenever you check it against the live
