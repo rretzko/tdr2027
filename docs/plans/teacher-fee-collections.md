@@ -100,6 +100,10 @@ Prod: the migration must be run by hand (no migrate deploy hook).
 - Balance and "Select all unpaid" stay on the Version balance. That's the
   common case: collect checks from students, then pay the event in one checkout.
 - PDF/CSV exports get the Collected column.
+- Record Check / Cash on each student row (and on registration-owed rows), so a
+  stack of checks can be logged without opening each student. Same form as the
+  student page (`RecordsTeacherFeeCollections` + `partials/record-collection-modal`).
+  Removing an entry stays on the student page.
 - Footer note copy updated.
 
 ### Teacher: Version Dashboard + director weekly update

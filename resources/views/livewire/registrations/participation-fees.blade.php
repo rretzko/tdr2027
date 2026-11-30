@@ -61,16 +61,16 @@
     @if ($opensLater)
         <flux:callout variant="warning" icon="clock" class="mb-4">
             <flux:callout.heading>Online payment opens {{ $window->start_at->forDisplay()->format('l, M j, Y') }} at {{ $window->start_at->forDisplay()->format('g:i A') }} Eastern</flux:callout.heading>
-            <flux:callout.text>You can select students and pay once it opens. Checks or cash students give you can be recorded now: choose Manage.</flux:callout.text>
+            <flux:callout.text>You can select students and pay once it opens. Checks or cash students give you can be recorded now: choose Record Check / Cash.</flux:callout.text>
         </flux:callout>
     @elseif (! $teacherReady)
         <flux:callout variant="secondary" icon="information-circle" class="mb-4">
-            <flux:callout.text>Online payment by teachers isn't turned on for this event, so send the school's payment to the Event Manager. Checks or cash students give you can be recorded: choose Manage.</flux:callout.text>
+            <flux:callout.text>Online payment by teachers isn't turned on for this event, so send the school's payment to the Event Manager. Checks or cash students give you can be recorded: choose Record Check / Cash.</flux:callout.text>
         </flux:callout>
     @elseif (! $canPay)
         <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4">
             <flux:callout.heading>Online payment has closed</flux:callout.heading>
-            <flux:callout.text>Send the school's payment to the Event Manager. Checks or cash students give you can still be recorded: choose Manage.</flux:callout.text>
+            <flux:callout.text>Send the school's payment to the Event Manager. Checks or cash students give you can still be recorded: choose Record Check / Cash.</flux:callout.text>
         </flux:callout>
     @endif
 
@@ -107,7 +107,10 @@
                     </div>
                     <div class="mt-2 text-sm text-zinc-500">Due {{ $money($row['dueCents']) }} &middot; Paid to event {{ $money($row['paidCents']) }} &middot; Collected {{ $money($row['collectedCents']) }}</div>
                     @include('livewire.registrations.partials.fee-payment-lines')
-                    <flux:button size="sm" variant="ghost" class="mt-2" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <flux:button size="sm" variant="filled" icon="banknotes" wire:click="openCollection({{ $candidate->id }}, 'participation')">Record Check / Cash</flux:button>
+                        <flux:button size="sm" variant="ghost" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
+                    </div>
                 </flux:card>
             @endforeach
         </div>
@@ -145,13 +148,16 @@
                         <flux:table.cell>{{ $row['collectedCents'] !== 0 ? $money($row['collectedCents']) : '—' }}</flux:table.cell>
                         <flux:table.cell>@include('livewire.registrations.partials.fee-balance-badge')</flux:table.cell>
                         <flux:table.cell align="end">
-                            <flux:button size="sm" variant="ghost" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
+                            <div class="flex justify-end gap-2">
+                                <flux:button size="sm" variant="filled" icon="banknotes" wire:click="openCollection({{ $candidate->id }}, 'participation')">Record Check / Cash</flux:button>
+                                <flux:button size="sm" variant="ghost" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
+                            </div>
                         </flux:table.cell>
                     </flux:table.row>
                 @endforeach
             </flux:table.rows>
         </flux:table>
-        <flux:text size="sm" class="mt-2 text-zinc-500">To record a check or cash a student gave you, or a refund you gave back, choose Manage, then Record Check / Cash. That's your own record: the student's fee is paid to the event when you pay online or the Event Manager receives the school's payment.</flux:text>
+        <flux:text size="sm" class="mt-2 text-zinc-500">Use Record Check / Cash for a check or cash a student gave you, or a refund you gave back. That's your own record: the student's fee is paid to the event when you pay online or the Event Manager receives the school's payment. To remove an entry, choose Manage.</flux:text>
     @endif
 
     @if ($registrationRows->isNotEmpty())
@@ -175,10 +181,15 @@
                             @endif
                             <a href="{{ route('registrations.candidate', [$version, $candidate]) }}" wire:navigate class="font-medium hover:underline">{{ $candidate->student->user->sort_name }}</a>
                         </div>
-                        @include('livewire.registrations.partials.fee-balance-badge')
+                        <div class="flex items-center gap-2">
+                            @include('livewire.registrations.partials.fee-balance-badge')
+                            <flux:button size="sm" variant="filled" icon="banknotes" wire:click="openCollection({{ $candidate->id }}, 'registration')">Record Check / Cash</flux:button>
+                        </div>
                     </div>
                 </flux:card>
             @endforeach
         </div>
     @endif
+
+    @include('livewire.registrations.partials.record-collection-modal')
 </div>

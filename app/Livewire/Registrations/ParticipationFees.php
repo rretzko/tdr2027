@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire\Registrations;
 
+use App\Concerns\RecordsTeacherFeeCollections;
 use App\Concerns\StartsGroupCheckout;
 use App\Enums\FeeType;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\Vendor;
+use App\Models\Candidate;
 use App\Models\PaymentTransaction;
 use App\Models\Teacher;
 use App\Models\Version;
@@ -20,6 +22,7 @@ use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -31,9 +34,14 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class ParticipationFees extends Component
 {
+    use RecordsTeacherFeeCollections;
     use StartsGroupCheckout;
 
     public Version $version;
+
+    /** The student the Record Check / Cash form is open for. */
+    #[Locked]
+    public ?int $collectionCandidateId = null;
 
     /** @var array<int, int|string> */
     public array $selectedCandidateIds = [];
@@ -68,6 +76,45 @@ class ParticipationFees extends Component
     public function payRegistration(): void
     {
         $this->startGroupCheckout($this->selectedRegistrationIds, FeeType::Registration);
+    }
+
+    /**
+     * Opens Record Check / Cash for one of this teacher's students, so a
+     * stack of checks can be logged without opening each student's page.
+     * The teacher's own record only; see RecordsTeacherFeeCollections.
+     */
+    public function openCollection(int $candidateId, string $feeType): void
+    {
+        $candidate = $this->collectionCandidate($candidateId);
+
+        $this->collectionCandidateId = $candidate->id;
+        $this->resetCollectionForm(FeeType::tryFrom($feeType) ?? FeeType::Participation);
+        $this->modal('record-payment')->show();
+    }
+
+    public function savePayment(): void
+    {
+        abort_if($this->collectionCandidateId === null, 400);
+
+        $message = $this->storeCollection($this->collectionCandidate($this->collectionCandidateId), $this->teacher());
+
+        $this->collectionCandidateId = null;
+        $this->modal('record-payment')->close();
+
+        Flux::toast($message, variant: 'success');
+    }
+
+    /** One of this teacher's students (own or co-taught) in this Version, else 404. */
+    private function collectionCandidate(int $candidateId): Candidate
+    {
+        $candidate = app(CoTeacherAccessService::class)->candidateQuery($this->teacher())
+            ->where('version_id', $this->version->id)
+            ->with('student.user')
+            ->find($candidateId);
+
+        abort_if($candidate === null, 404);
+
+        return $candidate;
     }
 
     public function selectAllUnpaid(FeeReconciliationService $reconciliation): void
@@ -118,6 +165,10 @@ class ParticipationFees extends Component
                 ->filter(fn (PaymentTransaction $t): bool => $t->needsReconciliation())
                 ->sum(fn (PaymentTransaction $t): int => $t->unallocatedAmount()),
             'window' => $this->version->participationFeeDate(),
+            // Locked, and checked against this teacher's students on open.
+            'collectionStudentName' => $this->collectionCandidateId !== null
+                ? Candidate::with('student.user')->find($this->collectionCandidateId)?->student->user->name
+                : null,
         ]);
     }
 
