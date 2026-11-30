@@ -1,0 +1,689 @@
+<!doctype html><meta charset=utf8><title>Teacher Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #F5F6F3;
+    --paper-raised: #FFFFFF;
+    --paper-sunken: #EDEFEA;
+    --ink: #1E2320;
+    --ink-soft: #4B534E;
+    --ink-faint: #7A8179;
+    --line: #D8DBD3;
+    --line-strong: #BFC4BA;
+    --accent: #8C2F2A;
+    --accent-soft: #F4E4E2;
+    --accent-ink: #FFFFFF;
+    --shadow: 0 1px 2px rgba(30,35,32,0.04), 0 8px 24px -12px rgba(30,35,32,0.12);
+
+    --font-display: 'Fraunces', 'Iowan Old Style', 'Georgia', serif;
+    --font-body: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #14171A;
+      --paper-raised: #1A1E21;
+      --paper-sunken: #101315;
+      --ink: #E9E7DE;
+      --ink-soft: #ADB2A9;
+      --ink-faint: #7C827A;
+      --line: #2A2F31;
+      --line-strong: #383E40;
+      --accent: #E3AC5C;
+      --accent-soft: rgba(227,172,92,0.16);
+      --accent-ink: #14171A;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #14171A;
+    --paper-raised: #1A1E21;
+    --paper-sunken: #101315;
+    --ink: #E9E7DE;
+    --ink-soft: #ADB2A9;
+    --ink-faint: #7C827A;
+    --line: #2A2F31;
+    --line-strong: #383E40;
+    --accent: #E3AC5C;
+    --accent-soft: rgba(227,172,92,0.16);
+    --accent-ink: #14171A;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16.5px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 clamp(1.25rem, 3vw, 3rem);
+  }
+
+  /* ---------- Header ---------- */
+
+  header.masthead {
+    padding: clamp(2.5rem, 6vw, 4.5rem) 0 2.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 0.9rem;
+  }
+
+  h1.doc-title {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: clamp(2.3rem, 5vw, 3.4rem);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    margin: 0 0 0.85rem;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  p.subtitle {
+    font-size: clamp(1.02rem, 1.6vw, 1.2rem);
+    color: var(--ink-soft);
+    max-width: 46rem;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  /* ---------- Layout: sidebar + article ---------- */
+
+  .layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+    align-items: start;
+    padding-block: 2.5rem 5rem;
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc { position: static; margin-bottom: 0.5rem; }
+  }
+
+  nav.toc .toc-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.75rem;
+  }
+
+  nav.toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  nav.toc li.toc-h2 a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    padding: 0.36rem 0 0.36rem 0.9rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  nav.toc li.toc-h2 a:hover,
+  nav.toc li.toc-h2 a:focus-visible {
+    color: var(--ink);
+    border-left-color: var(--line-strong);
+  }
+
+  nav.toc .toc-num {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--accent);
+    min-width: 1.1em;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc ul {
+      border-left: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.6rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+    }
+    nav.toc li.toc-h2 a {
+      padding: 0.3rem 0.6rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+    nav.toc li.toc-h2 a:hover { border-color: var(--line-strong); }
+    nav.toc .toc-num { display: none; }
+  }
+
+  /* ---------- Article ---------- */
+
+  article { min-width: 0; max-width: 68ch; }
+
+  section.chapter { margin: 0 0 3rem; }
+  section.chapter:last-child { margin-bottom: 0; }
+
+  section.chapter h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.85rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+    line-height: 1.15;
+    letter-spacing: -0.005em;
+    margin: 0 0 1.1rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1.6rem;
+    text-wrap: balance;
+    scroll-margin-top: 1.5rem;
+  }
+
+  section.chapter:first-of-type h2 { border-top: none; padding-top: 0; }
+
+  h2 .num, h3 .num {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 8px;
+    min-width: 1.9rem;
+    height: 1.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+
+  h3 { scroll-margin-top: 1.5rem; }
+
+  h3 .num.small {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 6px;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  article h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.2rem;
+    letter-spacing: -0.005em;
+    margin: 2rem 0 0.75rem;
+    color: var(--ink);
+  }
+
+  article p { margin: 0 0 1.05rem; color: var(--ink); }
+  article p.subtitle { margin: 0; }
+
+  article p.faq-q {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.04rem;
+    margin: 1.6rem 0 0.35rem;
+    color: var(--ink);
+  }
+  article p.faq-q + p { color: var(--ink-soft); }
+
+  p.page-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem 0.3rem 0.9rem;
+    margin: -0.35rem 0 1.35rem;
+  }
+  .chip-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  code.chip-route {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    background: none;
+    padding: 0;
+  }
+
+  article strong { color: var(--ink); font-weight: 600; }
+  article em { font-style: italic; color: var(--ink-soft); }
+  article code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  article ol, article ul { margin: 0 0 1.25rem; padding-left: 1.4rem; }
+  article ol { padding-left: 1.6rem; }
+  article li { margin: 0 0 0.5rem; }
+  article li:last-child { margin-bottom: 0; }
+
+  ul.glossary { list-style: none; padding-left: 0; margin: 0 0 1.35rem; display: flex; flex-direction: column; gap: 0.7rem; }
+  ul.glossary > li:not(.def) {
+    position: relative;
+    padding-left: 1.15rem;
+  }
+  ul.glossary > li:not(.def)::before {
+    content: '';
+    position: absolute;
+    left: 0.15rem;
+    top: 0.62em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  li.def {
+    display: grid;
+    grid-template-columns: minmax(9rem, max-content) 1fr;
+    gap: 0.2rem 1rem;
+    padding: 0.65rem 0.9rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  @media (max-width: 560px) {
+    li.def { grid-template-columns: 1fr; }
+  }
+  li.def dfn {
+    font-style: normal;
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--accent);
+    font-size: 0.98rem;
+  }
+  li.def .def-body { color: var(--ink-soft); font-size: 0.95rem; }
+
+  ul.nested { list-style: circle; margin: 0.4rem 0 0.4rem 0.2rem; padding-left: 1.3rem; }
+  ul.nested li { color: var(--ink-soft); font-style: italic; margin-bottom: 0.25rem; }
+
+  .table-wrap { overflow-x: auto; margin: 0 0 1.35rem; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  thead th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--paper-sunken);
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--paper-sunken) 45%, transparent); }
+
+  p.page-chip { flex-wrap: wrap; }
+  code.chip-route, article code { overflow-wrap: anywhere; }
+  ul.glossary > li:has(> ul.nested)::before { display: none; }
+  ul.nested li { font-style: normal; }
+  .mockup { overflow-x: auto; margin: 0 0 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: #FFFFFF; }
+  .mockup img { display: block; width: 100%; min-width: 540px; max-width: none; height: auto; }
+
+  /* ---------- Footer ---------- */
+
+  footer.colophon {
+    border-top: 1px solid var(--line);
+    padding: 2.2rem 0 3rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--ink-faint);
+    font-size: 0.85rem;
+  }
+  footer.colophon .mark {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+
+  html { scroll-behavior: smooth; }
+
+  /* ---------- Print hint (screen only) ---------- */
+
+  .print-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 1.5rem 0 0;
+    padding: 0.55rem 1.05rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+    box-shadow: var(--shadow);
+  }
+  .print-hint svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--accent); }
+  .print-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  @media (max-width: 860px) {
+    .print-hint { display: block; border-radius: 14px; }
+    .print-hint svg { display: inline-block; vertical-align: -2px; margin-right: 0.3rem; }
+  }
+
+  /* ---------- Print stylesheet ---------- */
+
+  @media print {
+    @page { margin: 1.5cm 1.6cm; }
+
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --paper: #FFFFFF;
+      --paper-raised: #FFFFFF;
+      --paper-sunken: #F2F2F0;
+      --ink: #000000;
+      --ink-soft: #333333;
+      --ink-faint: #555555;
+      --line: #BBBBBB;
+      --line-strong: #999999;
+      --accent-ink: #FFFFFF;
+    }
+
+    body { font-size: 10.5pt; line-height: 1.45; }
+
+    .print-hint, nav.toc { display: none !important; }
+
+    header.masthead { padding: 0 0 1rem; border-bottom: 2px solid var(--ink); }
+    h1.doc-title { font-size: 22pt; }
+    p.subtitle { font-size: 10.5pt; }
+
+    .layout { display: block; padding: 1rem 0 0; }
+    .mockup { overflow: visible; } .mockup img { min-width: 0; }
+    article { max-width: none; }
+
+    a { color: var(--ink); text-decoration: none; }
+
+    /* NOTE: deliberately no break-after/break-inside/orphans/widows hints
+       anywhere in this block. Chromium has a real print-pagination bug where
+       these properties — especially combined with a bordered box, like the
+       h2 rule this used to have — can make it miscalculate and append a run
+       of nearly-empty continuation pages at the very end of a long document;
+       observed here scaling almost exactly with chapter count (~0.6 blank
+       pages per h2) across all three guides. Natural, unhinted page breaks
+       occasionally orphan a heading or split a small box — a minor cosmetic
+       cost worth paying to avoid a print run padded with blank pages. */
+    section.chapter { margin: 0 0 1.1rem; }
+    section.chapter h2 { font-size: 15pt; border-top: none; padding-top: 0; }
+    article h3 { font-size: 12pt; margin: 1rem 0 0.4rem; }
+    h2 .num, h3 .num.small { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+    li.def { background: #FFFFFF; break-inside: avoid; }
+    ul.glossary { display: block; } ul.glossary > li { margin-bottom: 0.7rem; } article p.page-chip { margin-bottom: 0.7rem; break-inside: avoid; border-radius: 16px; } p.page-chip { display: flex; width: fit-content; } article p.page-chip code { border: none; } section.chapter h2, article h3, p.page-chip { break-after: avoid; } tr { break-inside: avoid; } section.chapter h2, section.chapter h2 .num { break-inside: avoid; } article p:has(+ ul), article p:has(+ ol) { break-after: avoid; }
+    p.page-chip { background: #FFFFFF; }
+
+    thead { display: table-header-group; }
+
+    footer.colophon { margin-top: 1rem; padding: 0.8rem 0 0; font-size: 8.5pt; }
+  }
+</style>
+
+<header class="masthead">
+  <div class="shell">
+    <p class="eyebrow">TDR2027 Field Guide</p>
+    <h1 class="doc-title">Teacher Guide</h1>
+    <p class="subtitle">Onboarding, your roster, and getting candidates through registration on TheDirectorsRoom.com.</p>
+    <p class="print-hint">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 7V3h10v4M5 15H3.5A1.5 1.5 0 0 1 2 13.5v-4A1.5 1.5 0 0 1 3.5 8h13A1.5 1.5 0 0 1 18 9.5v4a1.5 1.5 0 0 1-1.5 1.5H15M5 12h10v5H5z"/></svg>
+      This page is formatted for printing — use your browser's own Print command (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) to print it or save it as a PDF.
+    </p>
+  </div>
+</header>
+
+<div class="shell layout">
+  <nav class="toc" aria-label="Table of contents">
+    <p class="toc-label">In this guide</p>
+    <ul><li class="toc-h2"><a href="#s1"><span class="toc-num">1</span>Welcome</a></li>
+<li class="toc-h2"><a href="#s2"><span class="toc-num">2</span>Getting started</a></li>
+<li class="toc-h2"><a href="#s3"><span class="toc-num">3</span>Your student roster</a></li>
+<li class="toc-h2"><a href="#s4"><span class="toc-num">4</span>Finding an open Version — the Registrations page</a></li>
+<li class="toc-h2"><a href="#s5"><span class="toc-num">5</span>Requesting an invitation</a></li>
+<li class="toc-h2"><a href="#s6"><span class="toc-num">6</span>Version Obligations — read this carefully</a></li>
+<li class="toc-h2"><a href="#s7"><span class="toc-num">7</span>The Version Dashboard — your main workspace</a></li>
+<li class="toc-h2"><a href="#s8"><span class="toc-num">8</span>Managing one candidate — the Candidate Detail page</a></li>
+<li class="toc-h2"><a href="#s9"><span class="toc-num">9</span>Pitch Files</a></li>
+<li class="toc-h2"><a href="#s10"><span class="toc-num">10</span>Estimate Form</a></li>
+<li class="toc-h2"><a href="#s11"><span class="toc-num">11</span>The Director Weekly Update email</a></li>
+<li class="toc-h2"><a href="#s12"><span class="toc-num">12</span>Results</a></li>
+<li class="toc-h2"><a href="#s13"><span class="toc-num">13</span>Common questions</a></li></ul>
+  </nav>
+
+  <article>
+<p><em>A guide to using TheDirectorsRoom.com as a music teacher/director.</em></p>
+<section class="chapter" id="s1">
+<h2><span class="num">1</span><span class="title">Welcome</span></h2>
+<p>TheDirectorsRoom.com is where you manage your students' participation in honors choir auditions — from building your class roster, to registering students for a given year's audition, to viewing their results once the audition is over.</p>
+<p>A few terms are used precisely throughout the site and this guide, so it's worth knowing them up front:</p>
+<ul class="glossary"><li class="def"><dfn>Organization</dfn><span class="def-body">the group that sponsors the audition program (for example, a state music educators association).</span></li><li class="def"><dfn>Event</dfn><span class="def-body">the audition program itself, run once a year (or on whatever schedule the Organization sets).</span></li><li class="def"><dfn>Version</dfn><span class="def-body">one specific year's run of an Event. This is the thing you actually register students into — "the 2027 All-State Chorus," not "All-State Chorus" in general.</span></li><li class="def"><dfn>Ensemble</dfn><span class="def-body">a choir that comes out of a Version (Mixed Chorus, Treble Choir, etc.). Which Ensemble your students land in is decided after adjudication.</span></li><li class="def"><dfn>Voice Part</dfn><span class="def-body">S1, S2, A1, A2, T1, T2, B1, B2, and so on.</span></li><li class="def"><dfn>Student</dfn><span class="def-body">a person on your roster. A student's record follows them year to year.</span></li><li class="def"><dfn>Candidate</dfn><span class="def-body">one student's registration into one specific Version. The same student gets a new Candidate record every year they audition. A Candidate moves through a series of statuses as registration and adjudication proceed — more on that in the FAQ at the end of this guide.</span></li></ul>
+<p>Everything you do on the Teacher side of the site revolves around one loop: keep your roster current, register eligible students for a Version, get each one to "Registered," and then, after the audition, check their results.</p>
+</section>
+<section class="chapter" id="s2">
+<h2><span class="num">2</span><span class="title">Getting started</span></h2>
+<p>Create your account with your name, pronouns, email, cell phone, and a password, then select the link in the verification email. After that you can log in with either your email address or your cell phone number, or continue with Google or Facebook.</p>
+<h3><span class="title">The onboarding wizard</span></h3>
+<p>The first time you log in as a teacher, you'll be dropped into a five-step setup wizard before you can do anything else. You can't skip this — every other page requires it to be finished first. It only runs once; after you finish it, you go straight to your dashboard on future logins.</p>
+<p>Your progress is saved after every step, so if you close the browser partway through, you'll pick back up where you left off.</p>
+<p><strong>Step 1 — Link your school or studio.</strong> Pick your state and start typing your school or studio's name. The wizard suggests real matches as you type (and lists nearby schools if you enter a zip code instead). If your school genuinely isn't in the system yet, choose "add a new school or studio" and enter its name, city, zip code, and county yourself.</p>
+<p><strong>Step 2 — Your role and subjects.</strong> Tell the system whether you're the primary teacher/director or a co-teacher/assistant director at that school. If you're taking over for someone who left, check "I'm replacing a teacher who is no longer at this school" and pick that teacher from the list. Choose "Someone not listed" if you need to type the name. Then check every subject you teach there (chorus, band, orchestra, etc.) — this drives what shows up later when you add students.</p>
+<p><strong>Step 3 — Build your roster.</strong> If any students are already on file at your school, you'll see them listed with a checkbox — check the ones who are yours and assign them a subject. Below that, add any brand-new students by typing in name, grade, and subject; click "+ Add a student" for each additional row. You can leave this step mostly empty and add students later from the Students page if you'd rather not do it all now.</p>
+<p><strong>Step 4 — Sponsoring organizations.</strong> Optional. If you belong to any of the organizations listed (shown in a nested tree — parent organizations with their sub-organizations underneath), select them here.</p>
+<p><strong>Step 5 — You're all set.</strong> A short summary screen, then "Go to my dashboard" finishes onboarding for good.</p>
+<h3><span class="title">Verify your school email</span></h3>
+<p><strong>This step is easy to miss.</strong> Students, Registrations, and Results stay closed until your email at an active school is verified.</p>
+<ol><li>Select <strong>Schools</strong> in the sidebar and edit your school.</li><li>Enter your <strong>School email</strong> and save. It must be on your school's own domain, not a personal provider such as Gmail.</li><li>Open the verification email and select the link within three days. If your school email is the same address you log in with and you've already verified it, there's nothing more to do.</li></ol>
+<p>If you said you're replacing a teacher, that teacher's current students at the school move to your roster once your link to the school is verified. Candidates move too, with two exceptions: a Version you haven't been invited to, and a candidate with a payment made by a teacher. Those stay with the previous teacher, so contact the Event Manager about them.</p>
+<p><strong>Once a year, everyone verifies again.</strong> Verifications are reset so that teachers who have left a school drop off its lists. You'll get a new email; select its link and your school becomes active again, with your roster as you left it.</p>
+<h3><span class="title">The Schools page</span></h3>
+<ul class="glossary"><li><strong>Add school</strong> links you to another school or studio. If it's already in the system, select it from the suggestions instead of adding it again.</li><li><strong>Edit</strong> changes your role, your school email, and the school's details. You can also mark here that you're replacing a teacher who has left.</li><li><strong>Deactivate</strong> turns a school off and clears your school email and its verification, so you'll need to enter and verify the email again if you return.</li><li><strong>Remove</strong> is only for a school linked by mistake. It's refused while any student is linked to you there.</li><li><strong>Co-Teachers</strong> shares your roster with another teacher at that school (§3).</li></ul>
+<h3><span class="title">Finding your way around</span></h3>
+<ul class="glossary"><li class="def"><dfn>Sidebar</dfn><span class="def-body">Dashboard, Schools, Students, Organizations, Registrations, and Results, with Password and a light/dark switch at the bottom. Students, Registrations, and Results need an active, verified school. Registrations and Results also wait until you have an invitation, an active candidate, or a Version you can ask to join. Events appears only if you hold a role such as judge or Event Manager.</span></li><li class="def"><dfn>Fast Pass</dfn><span class="def-body">at the top of the sidebar, a menu of the pages you've visited most recently and most often.</span></li><li class="def"><dfn>Organizations</dfn><span class="def-body">select the organizations you belong to, and add your membership number, expiration date, and membership card image. Some Versions need the card for the Estimate Form (§10).</span></li><li class="def"><dfn>Profile</dfn><span class="def-body">your name, photo, and contact details. Profile also leads to Email Preferences (§11).</span></li><li class="def"><dfn>Feedback</dfn><span class="def-body">report a bug, ask for an improvement, or send a comment. The History tab shows earlier reports.</span></li><li class="def"><dfn>User Guides</dfn><span class="def-body">this guide, the Student Guide, and the Adjudicator Guide. If you hold a role on an Active or Sandbox Version, you'll also see the Event Manager Guide and Student Folder Slides.</span></li></ul>
+<p>Many pages have a <strong>Take a tour</strong> button that walks you through what's on screen.</p>
+</section>
+<section class="chapter" id="s3">
+<h2><span class="num">3</span><span class="title">Your student roster</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Students</span></p>
+<p>This is your list of students — add them here once, and they carry forward every year. It shows your students at every school where you're active and verified. Search by name, and use the filters that apply to you: All/Current/Alumni, subject, and school. A student you teach in more than one subject appears once, with the subjects listed together.</p>
+<p><strong>Adding a student.</strong> Select <strong>Add student</strong> and choose the school, grade, and subject(s). Name, pronouns, and shirt size are required; email, cell phone, birthday, height, instrument, voice part, home address, and emergency contacts are optional here, though a Version may require some of them.</p>
+<p><strong>Watch for matches.</strong> As you type, the site looks for the same student already on file, and asks you to resolve close matches before you save. This prevents one student from ending up with two disconnected records.</p>
+<ul class="glossary"><li class="def"><dfn>Already on your roster</dfn><span class="def-body">select <strong>Open existing record</strong>. Choose <strong>Add as a new student</strong> only if it really is a different person.</span></li><li class="def"><dfn>At your own school</dfn><span class="def-body">select <strong>This is my student</strong> and pick the subject(s). They join your roster right away.</span></li><li class="def"><dfn>No active teacher anywhere</dfn><span class="def-body">select <strong>This is my student</strong>. They join your roster right away, with no approval needed.</span></li><li class="def"><dfn>Another teacher's student</dfn><span class="def-body">select <strong>Request to add</strong>. That student's current teacher(s) get an approval email that's good for seven days. The student shows as <strong>Pending</strong> on your roster until it's approved, and is removed from your roster if it's denied. To withdraw your request, choose <strong>Cancel request</strong>.</span></li><li class="def"><dfn>Someone else entirely</dfn><span class="def-body">select <strong>Not this student</strong> and carry on.</span></li></ul>
+<p><strong>Signed up, but haven't joined a school.</strong> Sometimes a student creates a StudentFolder.info account with your school's email domain but never finishes joining a school, often because the school's mail filter blocked our verification message. Those students are listed at the top of this page. Select <strong>Add to my roster</strong> instead of creating a new record, or <strong>Not my student</strong> to clear the name.</p>
+<p>If your school is a studio rather than a school, you'll also be asked for the student's actual home school, since a studio doesn't track grade levels on its own.</p>
+<p><strong>Editing a student.</strong> Select <strong>Edit</strong> (the pencil) to open the same form pre-filled, plus a few extra tools: upload or remove a profile photo, and reset the student's password (it resets to their email address, lowercased). Note: if your request to add a student is still pending approval, you can't edit that student's profile yet.</p>
+<p><strong>Deactivate vs. Remove.</strong> Deactivate marks a student Inactive and stops enrolling them in new Versions, without deleting anything — use this for a student who's left your program but whose history you want to keep. To undo it, choose <strong>Reactivate</strong>; the student is enrolled in any active Version you're invited to that they qualify for. A student who has since joined another school can't be reactivated. Remove takes the student off your roster in every subject you teach them at that school, and can't be undone. If the student isn't on anyone else's roster and their account was never used, the record itself is deleted too.</p>
+<p><strong>Sharing your roster with a co-teacher.</strong> If another teacher at your school needs access to the same students (say, an assistant director), that's granted from the <strong>Schools</strong> page, not here — open the "Co-Teachers" action on your school's row to grant (or revoke) another teacher at that school access to your roster. Both of you must be active and verified there. It's one-directional: granting access to someone doesn't automatically give you access to theirs, and only the teacher who granted access can revoke it. Once granted, your shared students' Candidates show up for your co-teacher, as well as you, on the Version Dashboard (see §7).</p>
+</section>
+<section class="chapter" id="s4">
+<h2><span class="num">4</span><span class="title">Finding an open Version — the Registrations page</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Registrations</span></p>
+<p>This is your entry point into any actual audition cycle. Every Version you have some standing in is sorted into one of three groups — a Version that doesn't fit any of them simply isn't shown:</p>
+<ul class="glossary"><li class="def"><dfn>Open for Registration</dfn><span class="def-body">Versions where the registration window is currently open and you've already been invited. Click <strong>Manage</strong> to go straight to that Version's dashboard.</span></li><li class="def"><dfn>Invitation Available</dfn><span class="def-body">Versions where the window is open and you're eligible, but you haven't been invited yet. Click <strong>Request Invitation</strong> to ask (see §5).</span></li><li class="def"><dfn>Active Candidates</dfn><span class="def-body">Versions where the registration window has since closed, but you still have students enrolled there. Useful for keeping an eye on something after the fact.</span></li></ul>
+<p>Each card shows the Event name, the next upcoming milestone date, how many candidates you have there, and — once a Version has a published Obligations document — a colored badge (green Accepted / amber Awaiting / red Rejected) linking straight to that document.</p>
+<p>If nothing shows up at all, it means no Event Manager has opened a Version you're eligible for yet.</p>
+</section>
+<section class="chapter" id="s5">
+<h2><span class="num">5</span><span class="title">Requesting an invitation</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Request Invitation</span> (reached via "Invitation Available" on the Registrations page)</p>
+<p>Being <em>eligible</em> for a Version (based on the county of a school where you're active and verified) doesn't automatically mean you're <em>invited</em> — the Event Manager controls the invitation list. If you're eligible but not yet invited, this page lets you ask. Click <strong>Request Invitation</strong>; the button becomes "Request Sent" and disables itself while the request is pending. The Event Manager gets an email with your name, school, county, and membership info, and can approve or deny it from that email. Approval enrolls all your eligible students at once.</p>
+<p>If a request is denied, you're not locked out — the page shows a note that you're welcome to request again, and the button re-enables.</p>
+</section>
+<section class="chapter" id="s6">
+<h2><span class="num">6</span><span class="title">Version Obligations — read this carefully</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Obligations</span> (reached from a Version card's Obligations badge, or a redirect the first time you try to open a Version you're invited to)</p>
+<p>Many Versions have a "Teacher Obligations" document — rules and commitments the Event Manager wants every participating teacher to agree to before registering students. If one exists and is published, you must <strong>Accept</strong> it before you can do anything else in that Version: no dashboard, no candidate pages, no Pitch Files, no Estimate Form. The very first time you try to open an invited Version, you'll be sent here automatically if you haven't responded yet.</p>
+<p><strong>This is an iron gate, and it goes both ways.</strong></p>
+<ul class="glossary"><li>If you <strong>Accept</strong>, a <strong>Review Eligible Students</strong> button appears. Select it to open that Version's dashboard.</li><li>If you <strong>Reject</strong>, your participation in that Version stops immediately — every candidate you already had enrolled there is withdrawn on the spot, and you cannot enroll anyone new until you accept again. The Version's registration pages become unreachable until you do.</li><li>If you later change your mind and <strong>Accept again</strong>, access is restored and the candidates that the rejection had withdrawn are automatically brought back to wherever they would have naturally been (so a student who was fully checklisted before the rejection lands right back on "Registered," not back at square one).</li></ul>
+<p>Two limits worth knowing. Accepting brings back every candidate with a Teacher Withdrawn status, including any you withdrew yourself for another reason, so check your roster afterward. And after the deadline for teacher changes (§8), a candidate who is brought back can't become Registered again.</p>
+<p>You can return at any time from the Obligations badge on the Registrations page to review what you agreed to, change your answer, or select <strong>Download PDF</strong>.</p>
+</section>
+<section class="chapter" id="s7">
+<h2><span class="num">7</span><span class="title">The Version Dashboard — your main workspace</span></h2>
+<p class="page-chip"><span class="chip-label">Page: a Version's dashboard</span> (click "Manage" or "View" from the Registrations page)</p>
+<p>This is where you'll spend most of your time during a registration window. It has an in-app guided tour — look for the "Take a tour" button near the top — which walks through everything below interactively; it launches automatically the first time you land here and can be replayed any time.</p>
+<p><strong>Upcoming Deadlines and Registration Summary.</strong> At the top, a timeline of the next few milestone dates for this Version, and two quick summary tables — your Registered candidates by voice part, and everyone by status (Eligible, Pending, Registered) — both reflecting your whole roster regardless of any search/filter below.</p>
+<p><strong>My Candidates.</strong> Your actual working roster for this Version — every student you (or a co-teacher who's shared their roster with you) have enrolled. Once you're invited, students become Candidates here automatically if they're active on your roster, active at your school, and in a grade the Version accepts; there's no manual "enroll a student" step to remember. Search by name, and filter by voice part, status, or school.</p>
+<p>Each candidate row shows the student's name and email, voice part, and:</p>
+<ul class="glossary"><li class="def"><dfn>Checklist</dfn><span class="def-body">a strip of green/amber/red pills, one per requirement this Version collects (Program name, Voice part valid for grade, Emergency contact, Home address, signatures, recordings, recordings that match the voice part, and so on). Green means done, amber means partially done, red means not started. This is designed to answer "why isn't this student Registered yet?" at a glance — whatever's still red or amber is what's blocking them.</span></li><li class="def"><dfn>Waiver badge</dfn><span class="def-body">shown when the event has waived a fee for this student (§8).</span></li><li class="def"><dfn>Status</dfn><span class="def-body">Eligible, Pending, Registered, or Withdrawn (see the FAQ for the full list).</span></li><li class="def"><dfn>Paid</dfn><span class="def-body">what's been credited toward that candidate so far, less any refunds.</span></li><li class="def"><dfn>Manage</dfn><span class="def-body">opens the full Candidate Detail page (§8).</span></li><li class="def"><dfn>Refresh</dfn><span class="def-body">re-checks the checklist against current data (useful right after you've made a change elsewhere that should unlock the next status).</span></li><li class="def"><dfn>Withdraw</dfn><span class="def-body">pulls the student out of this Version. It's available while the student is Eligible, Pending, or Registered; you'll be asked to confirm.</span></li><li class="def"><dfn>Reinstate</dfn><span class="def-body">replaces Withdraw on a student you withdrew. The status resets to Eligible and the checklist is rechecked right away, so a complete checklist goes straight back to Registered. After the deadline for teacher changes, Reinstate can only bring a student back to Pending or Eligible. You can't reinstate a student who withdrew on StudentFolder.info; contact the Event Manager.</span></li></ul>
+<p><strong>Quick links.</strong> Pitch Files, Estimate Form, Group Payment, and Payment Register are one click away from the top of the roster (Pitch Files is covered in §9, Estimate Form in §10; Payment Register is a downloadable PDF/CSV of every payment recorded for your roster in this Version).</p>
+<p><strong>Letting families pay online.</strong> If student e-payment is turned on for this Version, check <strong>Enable e-payment for all of your candidates in this Version</strong> to let your students pay on StudentFolder.info. It applies to your whole roster and doesn't affect group payment.</p>
+<p><strong>Group payment.</strong> If teacher e-payment is turned on, check off the candidates in the roster, then choose <strong>Pay Registration Fee for Selected</strong>. Once the Version closes, the choices become Participation and Housing, for Accepted students (§12). Anyone who has already paid in full has to be deselected first, and a waived fee is never charged.</p>
+<p>After you pay, the payment appears under <strong>Pending Payments</strong>, usually for a couple of minutes, while the payment service confirms it. Don't pay again. If you closed the payment page without paying, the site tells you when you can try again. Once confirmed, it counts toward the students you selected.</p>
+<p>A lump sum the Event Manager recorded for you, or an older group payment, may appear under <strong>Your Unreconciled Payments</strong>. Select <strong>Allocate</strong> and enter an amount for each student; until you do, it doesn't count toward anyone's balance. A school purchase order shows as <strong>PO on file</strong>: you can allocate it to the students it covers, but it doesn't count as paid until the Event Manager receives the check, and those students can't be paid for online meanwhile.</p>
+<p>The roster's <strong>Paid</strong> column is what the event has received. <strong>Collected</strong> is your own record of checks or cash students gave you (§8).</p>
+<p>Some Versions accept online payment only. A notice here and on the Estimate Form tells you so; please don't mail a check for those.</p>
+<p><strong>Sharing candidates with a co-teacher.</strong> If you share roster access with another teacher at the same school, in either direction (§3), a panel here says which way access runs (one-way or both) and lets either of you decide whose name the shared candidates should be recorded under for this Version — useful for keeping one consistent point of contact for correspondence and payment records.</p>
+</section>
+<section class="chapter" id="s8">
+<h2><span class="num">8</span><span class="title">Managing one candidate — the Candidate Detail page</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Candidate Detail</span> (click Manage on any roster row)</p>
+<p>This is the record for one student's registration into one Version. It's organized as a set of cards, each with its own Edit button that opens a small form — nothing is left in an always-open edit state, so the page stays readable even once everything's filled in.</p>
+<ul class="glossary"><li class="def"><dfn>Registration Checklist</dfn><span class="def-body">the same checklist from the dashboard row, shown in full here.</span></li><li class="def"><dfn>Student</dfn><span class="def-body">name, and this Candidate's voice part (not the student's general-profile voice part — you can set a different one specifically for this audition), birthday, and height. Only voice parts offered to the student's grade can be chosen. If the current one isn't offered, you'll see a warning; choose the part that matches the recordings. If the candidate already has recordings, changing the voice part asks whether they match the new part:</span></li><li><ul class="nested"><li><strong>Yes</strong> keeps the recordings. Any you've already approved stay approved, and the approval is recorded again in your name, so listen first.</li><li><strong>No, remove them</strong> permanently deletes every recording for this candidate. They must be uploaded and approved again, so a Registered candidate drops to Pending.</li><li>Once a judge has entered a score, the voice part can't be changed here. Contact the Event Manager.</li></ul></li><li class="def"><dfn>Home Address</dfn><span class="def-body">only shown if this Version requires it.</span></li><li class="def"><dfn>Emergency Contacts</dfn><span class="def-body">add or edit any number of contacts. <strong>Add</strong> appears only if this Version requires a contact, and which fields are required (cell, email) depends on this Version's settings.</span></li><li class="def"><dfn>Program Name</dfn><span class="def-body">how the student's name should appear in the printed program. Defaults to their real name but is freely editable.</span></li><li class="def"><dfn>Application</dfn><span class="def-body">click View to see the actual merged application document (the real legal form students/parents/teachers sign), along with the sign-off checkboxes. You can also choose <strong>Download PDF</strong>. Two modes exist:</span></li><li><ul class="nested"><li><strong>PDF mode</strong> — signatures happen on paper. You check one box, certifying that the student, parent/guardian, teacher, and principal signatures are present, complete, and have integrity, once you've reviewed the physical form.</li><li><strong>eApplication mode</strong> — signatures happen digitally. If your student has their own StudentFolder.info account, they and their parent sign it themselves there. If a student hasn't set up their own account yet, you can still check "Candidate signed" / "Parent signed" on their behalf as a stopgap — whichever of you (teacher or student) acts last is what counts.</li></ul></li><li class="def"><dfn>Recordings</dfn><span class="def-body">for a remote audition, upload each required audio or video file here, or review what the student uploaded. Before the first upload, you or the student may be asked to confirm the candidate's voice part, and each upload asks you to check that the file is that part. Every file needs your <strong>Approve</strong>, including ones you upload yourself. Audio can be MP3, WAV, or M4A; video can be MP4 or MOV; the limit is 50 MB per file.</span></li><li><ul class="nested"><li><strong>Approve as</strong> (followed by the voice part) opens a window with the recording and, if this Version shares them with teachers, the pitch files for that part, so you can compare. Approving states that the recording is that part and makes it available to the judges. Students can no longer change or remove it, or change their own voice part.</li><li><strong>Replace</strong> swaps in a new file, even for an approved recording. The old file is deleted and the new one needs approval again, so a Registered candidate drops to Pending until you approve it.</li><li><strong>Recorded as</strong> is a red badge on a file uploaded for a different voice part than the candidate's current one. The candidate can't be Registered until you replace it, reject it, or, if it really is the current part, approve it.</li><li><strong>Reject</strong> (or <strong>Remove</strong>, once approved) deletes the file outright and re-opens that slot.</li><li><strong>Review Suggested</strong> is a flag for a possible misfile, such as the wrong slot or an unusual length. It never rejects anything on your behalf.</li></ul></li><li class="def"><dfn>Payment</dfn><span class="def-body">if teacher e-payment is on, <strong>Pay Registration Fee</strong> (or, once the Version closes, Participation or Housing; see §12) sends you to a secure checkout for this one student. While the payment service confirms it, the button is replaced by "payment being confirmed"; there's no need to pay again. A fee waived by the event is marked <strong>Waived</strong>, with nothing to pay, and an overpayment is shown too. Payments the event has received are listed under <strong>Paid to the Event</strong>.</span></li></ul>
+<p><strong>Record Check / Cash</strong> is for a check or cash a student gave you, or a refund you gave back. Choose the fee it's for. It's your own record, listed under <strong>Collected by You</strong>, and it doesn't charge anyone. The student sees the fee as Paid, but the event hasn't received it until you pay online or send the school's payment to the Event Manager, so the student still counts toward what you owe. A student isn't counted twice once you pay the event. Remove an entry with its trash icon.</p>
+<p>Use <strong>Refresh Status</strong> any time you want the checklist and status re-evaluated immediately rather than waiting for your next visit.</p>
+<h3><span class="title">When registration is held or closed</span></h3>
+<p><strong>The deadline for teacher changes.</strong> This is the Version's <strong>Final Teacher Changes</strong> date or, if there isn't one, its <strong>Postmark Deadline</strong>. Watch for it under Upcoming Deadlines. After it passes:</p>
+<ul class="glossary"><li>Eligible and Pending candidates can't become Registered, even if the checklist is completed. The candidate's page says so in a yellow notice.</li><li>The voice part is read-only.</li><li>Recordings can't be uploaded, replaced, approved, or removed.</li></ul>
+<p>Students who are already Registered stay Registered, but be careful: if you undo a required item, such as a signature certification, the student drops to Pending and <strong>can't come back</strong>. Contact the event coordinators for any exception.</p>
+<p><strong>Audition cap reached.</strong> Some Versions limit how many students each school may audition. A student who is complete but over the cap stays Pending, with a notice on this page. Contact the event coordinators if an exception is in order.</p>
+</section>
+<section class="chapter" id="s9">
+<h2><span class="num">9</span><span class="title">Pitch Files</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Pitch Files</span> (linked from the Version Dashboard's quick links)</p>
+<p>A read-only library of reference audio/video/PDF material for this Version's audition — scales, solo excerpts, quintet mixes, and the like — organized by voice part. Filter by voice part or by file name (the menu is labeled "All file types"). Select <strong>Listen</strong> to open the audio player, or <strong>Read</strong> for a file named "pdf". Videos play as audio only. A file marked for "ALL" voice parts always shows regardless of which voice part you've filtered to, since it applies across the board.</p>
+<p>Note that some Versions restrict pitch files to candidates only (visible on StudentFolder.info, not here) — if that's the case for a given Version, this page will tell you plainly rather than showing an empty list with no explanation.</p>
+</section>
+<section class="chapter" id="s10">
+<h2><span class="num">10</span><span class="title">Estimate Form</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Estimate Form</span> (linked from the Version Dashboard's quick links)</p>
+<p>A printable invoice summarizing what you owe (or have overpaid) for your registered candidates in this Version — meant to be downloaded and, where required, physically mailed in with your paperwork. It includes only candidates whose status is <strong>Registered</strong>, so download it before results are decided. Some Versions also limit how many students it lists; a notice tells you if yours is cut short, and its totals cover only the students listed. A fee the event has waived shows as Waived and isn't included in what you owe. If you have registered candidates at only one school, you'll see the summary right on the page — candidate count, fee subtotal, electronic payments received, and balance due — with a Download PDF button. If you have candidates at more than one school, you'll instead see a list of schools, each with its own separate Download PDF link, since fees, mailing addresses, and (if required) membership card documentation are all resolved per school.</p>
+<p>If this Version requires a membership card, that section shows either your card on file or a note that one hasn't been uploaded yet, with a link to add it under Organizations.</p>
+</section>
+<section class="chapter" id="s11">
+<h2><span class="num">11</span><span class="title">The Director Weekly Update email</span></h2>
+<p>Every Wednesday morning until adjudication begins, you'll get an email for each active Version you've been invited to, unless you've rejected its Obligations. It lists the Version's dates, your students by status, fees due and paid, your Registered students, and, most usefully, <strong>what each Pending student is still missing</strong>.</p>
+<p>To stop it, use the unsubscribe link in the email, or turn it off under <strong>Profile → Email Preferences</strong>, where you can turn it back on again. Account emails, such as verification links, approvals, and payment notices, are always sent.</p>
+</section>
+<section class="chapter" id="s12">
+<h2><span class="num">12</span><span class="title">Results</span></h2>
+<p class="page-chip"><span class="chip-label">Pages: Results, and the version-specific Results page reached from it</span></p>
+<p>Once the Event Manager closes a Version and releases results, it shows up on this list with a <strong>Results</strong> button. The Event Manager may also choose to email you when they're ready. Until that happens, a Version simply doesn't appear here — there's no way to see partial or in-progress results early.</p>
+<p>On a released Version's page you'll see every one of your candidates who reached a final audition outcome: <strong>Accepted</strong> (with the Ensemble they were placed into), <strong>Not Accepted</strong>, <strong>No Show</strong>, or <strong>Incomplete</strong>, along with their score if one was recorded. On a computer, select a column heading to sort by name, voice part, score, result, or ensemble. If your candidates are at more than one school, a school filter appears, and if you have more than one released Version, a menu lets you switch between them.</p>
+<p>When scores were recorded, you can view or download a score report for each school (one page per candidate) and for each individual candidate. Each page is headed by the student's name and voice part, so treat it as private. If the Event Manager enabled "Share Results," a <strong>Full Score Report</strong> for the whole audition is available too; it may show "Preparing…" for a short time after results are released.</p>
+<p>Participation and housing fees, where a Version charges them, become payable for Accepted students once the Version closes. A closed Version leaves Registrations, but while Participation fees are owed, a <strong>Participation fees due</strong> card on your Dashboard and Registrations page takes you to them.</p>
+<p><strong>Participation fees.</strong> When the Version charges one, choose <strong>Pay fees</strong> on that card, or <strong>Participation Fees</strong> from Results. The page lists your accepted students with what's due, paid, and still owed, and the dates online payment is open.</p>
+<ul class="glossary"><li><strong>Pay online</strong> for as many students as you like: check them off, or choose <strong>Select all unpaid</strong>, then pay; the button shows the total. The payment is credited to those students automatically. Before online payment opens, these controls are greyed out and the page says when it opens.</li><li><strong>Check or cash</strong> a student gave you: choose <strong>Record Check / Cash</strong> on that student's row, or on a registration fee row. Use the same form, with type Refund, for a refund you gave back. It's your own record (§8), shown under <strong>Collected by you</strong>, not in what the event has been paid. To remove an entry, choose <strong>Manage</strong>.</li><li><strong>PO on file</strong> means the school's purchase order covers that student. They stay outstanding, and can't be paid for online, until the Event Manager receives the check.</li><li><strong>Registration fees still owed</strong> are listed separately and paid separately. Paying one fee never counts toward the other.</li><li><strong>PDF</strong> and <strong>CSV</strong> give you a record of every student and payment.</li></ul>
+<p>Students whose teacher allows e-payment can also pay on StudentFolder.info; a student paying there can't be charged twice.</p>
+</section>
+<section class="chapter" id="s13">
+<h2><span class="num">13</span><span class="title">Common questions</span></h2>
+<p><strong>Why is a student's status stuck at "Pending"?</strong> One or more registration requirements aren't complete yet. Open that candidate's Manage page and look at the Registration Checklist — anything not green is what's holding them back. Fix it, then click Refresh Status if it doesn't update on its own. If everything is green, look for a notice about the deadline for teacher changes or the school's audition cap (§8).</p>
+<p><strong>What are all the possible Candidate statuses?</strong> In order: <strong>Eligible</strong> (qualifies for this Version, nothing done yet) → <strong>Pending</strong> (some requirements met, not all) → <strong>Registered</strong> (fully checklisted). A candidate can be withdrawn by you (<strong>Teacher Withdrawn</strong>) or by the student (<strong>Withdrew</strong>), or, once Registered, move on to adjudication and land on <strong>Accepted</strong>, <strong>Not Accepted</strong>, <strong>No Show</strong>, or <strong>Incomplete</strong>. A candidate accepted into an Ensemble can later be marked <strong>Declined</strong> (they turned down the spot) or <strong>Removed</strong> (didn't meet rehearsal requirements) by the people managing that later stage.</p>
+<p><strong>Why did all my students suddenly get withdrawn from a Version?</strong> Most likely you (or someone with access to your obligations response) rejected that Version's Teacher Obligations document. See §6 — this is by design, and re-accepting brings everyone back.</p>
+<p><strong>Can I enroll a new student manually?</strong> No — there's no manual "enroll" button. Enrollment happens automatically the moment a student becomes eligible: when you add them to your roster, when you're invited to a Version they qualify for, or when that Version becomes Active. Add the student on the Students page (or claim/accept an invitation), and they'll appear on the Version Dashboard on their own.</p>
+<p><strong>A recording I approved needs to be replaced — how?</strong> Select <strong>Replace</strong> and upload the new file, then approve it. This must be done before the deadline for teacher changes (§8).</p>
+<p><strong>My student can't change their own voice part — why?</strong> Once you've approved a recording, only you can change it, on the student's Candidate Detail page (§8). Before that, the student can change it on StudentFolder.info during the student registration period, but must then replace any recordings already uploaded.</p>
+<p><strong>I paid for a group, but my students still show $0.00. Why?</strong> The payment is either still being confirmed or hasn't been allocated. Look for it under Pending Payments or Your Unreconciled Payments (§7).</p>
+<p><strong>I recorded a student's check. Why do I still owe for them?</strong> A check or cash you record is your own record of what the student gave you. The event counts it once you pay online or the Event Manager records the school's payment (§8).</p>
+<p><strong>Why can't I pay online for some students?</strong> If they show <strong>PO on file</strong>, the school's purchase order already covers them. The Event Manager clears it when the check arrives.</p>
+<p><strong>The site sends me to Schools when I try to open Students. Why?</strong> You don't have an active school with a verified school email. Verify it as described in §2; this also happens after the yearly reset.</p>
+<p><strong>Why can't I see results for a Version I know already happened?</strong> Results aren't visible to teachers until the Event Manager explicitly releases them (a separate step from simply closing the Version for other administrative reasons). If a Version you expect to see results for isn't listed on the Results page, they haven't been released yet — check back later.</p>
+<p><strong>A student I want to add already looks like they're already in the system under another teacher — what happens?</strong> If they're currently claimed by another active teacher, you'll be offered <strong>Request to add</strong> — that teacher gets an approval email, and the student is added to your roster once they approve. If the student has no active teacher, you get access immediately.</p>
+<p><strong>Do I need to do anything special for a co-taught roster?</strong> Only if you want to share access. Grant your co-teacher access from the Schools page; once granted, your students show up under "My Candidates" on your co-teacher's Version Dashboard. You see theirs only if they grant you access in return. Either of you can decide whose name a shared Version's candidates are recorded under.</p>
+</section>
+</article>
+</div>
+
+<footer class="colophon">
+  <div class="shell" style="display:flex; flex-wrap:wrap; gap:0.5rem 1.5rem; align-items:baseline; justify-content:space-between; width:100%;">
+    <span class="mark">TDR2027</span>
+    <span>Source of truth: <code style="font-family:var(--font-mono); background:none; border:none; padding:0;">docs/user-guides/</code> in the repository — this page mirrors it.</span>
+  </div>
+</footer>

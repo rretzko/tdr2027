@@ -1,0 +1,731 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}</style></head><body>
+<title>Event Manager Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #F5F6F3;
+    --paper-raised: #FFFFFF;
+    --paper-sunken: #EDEFEA;
+    --ink: #1E2320;
+    --ink-soft: #4B534E;
+    --ink-faint: #7A8179;
+    --line: #D8DBD3;
+    --line-strong: #BFC4BA;
+    --accent: #8C2F2A;
+    --accent-soft: #F4E4E2;
+    --accent-ink: #FFFFFF;
+    --shadow: 0 1px 2px rgba(30,35,32,0.04), 0 8px 24px -12px rgba(30,35,32,0.12);
+
+    --font-display: 'Fraunces', 'Iowan Old Style', 'Georgia', serif;
+    --font-body: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #14171A;
+      --paper-raised: #1A1E21;
+      --paper-sunken: #101315;
+      --ink: #E9E7DE;
+      --ink-soft: #ADB2A9;
+      --ink-faint: #7C827A;
+      --line: #2A2F31;
+      --line-strong: #383E40;
+      --accent: #E08E85;
+      --accent-soft: rgba(224,142,133,0.16);
+      --accent-ink: #14171A;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #14171A;
+    --paper-raised: #1A1E21;
+    --paper-sunken: #101315;
+    --ink: #E9E7DE;
+    --ink-soft: #ADB2A9;
+    --ink-faint: #7C827A;
+    --line: #2A2F31;
+    --line-strong: #383E40;
+    --accent: #E08E85;
+    --accent-soft: rgba(224,142,133,0.16);
+    --accent-ink: #14171A;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16.5px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 clamp(1.25rem, 3vw, 3rem);
+  }
+
+  /* ---------- Header ---------- */
+
+  header.masthead {
+    padding: clamp(2.5rem, 6vw, 4.5rem) 0 2.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 0.9rem;
+  }
+
+  h1.doc-title {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: clamp(2.3rem, 5vw, 3.4rem);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    margin: 0 0 0.85rem;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  p.subtitle {
+    font-size: clamp(1.02rem, 1.6vw, 1.2rem);
+    color: var(--ink-soft);
+    max-width: 46rem;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  /* ---------- Layout: sidebar + article ---------- */
+
+  .layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+    align-items: start;
+    padding: 2.5rem 0 5rem;
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc { position: static; margin-bottom: 0.5rem; }
+  }
+
+  nav.toc .toc-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.75rem;
+  }
+
+  nav.toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  nav.toc li.toc-h2 a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    padding: 0.36rem 0 0.36rem 0.9rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  nav.toc li.toc-h2 a:hover,
+  nav.toc li.toc-h2 a:focus-visible {
+    color: var(--ink);
+    border-left-color: var(--line-strong);
+  }
+
+  nav.toc .toc-num {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--accent);
+    min-width: 1.1em;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc ul {
+      border-left: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.6rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+    }
+    nav.toc li.toc-h2 a {
+      padding: 0.3rem 0.6rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+    nav.toc li.toc-h2 a:hover { border-color: var(--line-strong); }
+    nav.toc .toc-num { display: none; }
+  }
+
+  /* ---------- Article ---------- */
+
+  article { min-width: 0; max-width: 68ch; }
+
+  section.chapter { margin: 0 0 3rem; }
+  section.chapter:last-child { margin-bottom: 0; }
+
+  section.chapter h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.85rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+    line-height: 1.15;
+    letter-spacing: -0.005em;
+    margin: 0 0 1.1rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1.6rem;
+    text-wrap: balance;
+    scroll-margin-top: 1.5rem;
+  }
+
+  section.chapter:first-of-type h2 { border-top: none; padding-top: 0; }
+
+  h2 .num, h3 .num {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 8px;
+    min-width: 1.9rem;
+    height: 1.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+
+  h3 { scroll-margin-top: 1.5rem; }
+
+  h3 .num.small {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 6px;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  article h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.2rem;
+    letter-spacing: -0.005em;
+    margin: 2rem 0 0.75rem;
+    color: var(--ink);
+  }
+
+  article p { margin: 0 0 1.05rem; color: var(--ink); }
+  article p.subtitle { margin: 0; }
+
+  article p.faq-q {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.04rem;
+    margin: 1.6rem 0 0.35rem;
+    color: var(--ink);
+  }
+  article p.faq-q + p { color: var(--ink-soft); }
+
+  p.page-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem 0.3rem 0.9rem;
+    margin: -0.35rem 0 1.35rem;
+  }
+  .chip-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  code.chip-route {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    background: none;
+    padding: 0;
+  }
+
+  article strong { color: var(--ink); font-weight: 600; }
+  article em { font-style: italic; color: var(--ink-soft); }
+  article code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  article ol, article ul { margin: 0 0 1.25rem; padding-left: 1.4rem; }
+  article ol { padding-left: 1.6rem; }
+  article li { margin: 0 0 0.5rem; }
+  article li:last-child { margin-bottom: 0; }
+
+  ul.glossary { list-style: none; padding-left: 0; margin: 0 0 1.35rem; display: flex; flex-direction: column; gap: 0.7rem; }
+  ul.glossary > li:not(.def) {
+    position: relative;
+    padding-left: 1.15rem;
+  }
+  ul.glossary > li:not(.def)::before {
+    content: '';
+    position: absolute;
+    left: 0.15rem;
+    top: 0.62em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  li.def {
+    display: grid;
+    grid-template-columns: minmax(9rem, max-content) 1fr;
+    gap: 0.2rem 1rem;
+    padding: 0.65rem 0.9rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  @media (max-width: 560px) {
+    li.def { grid-template-columns: 1fr; }
+  }
+  li.def dfn {
+    font-style: normal;
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--accent);
+    font-size: 0.98rem;
+  }
+  li.def .def-body { color: var(--ink-soft); font-size: 0.95rem; }
+
+  ul.nested { list-style: circle; margin: 0.4rem 0 0.4rem 0.2rem; padding-left: 1.3rem; }
+  ul.nested li { color: var(--ink-soft); font-style: italic; margin-bottom: 0.25rem; }
+
+  .table-wrap { overflow-x: auto; margin: 0 0 1.35rem; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  thead th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--paper-sunken);
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--paper-sunken) 45%, transparent); }
+
+  /* ---------- Footer ---------- */
+
+  footer.colophon {
+    border-top: 1px solid var(--line);
+    padding: 2.2rem 0 3rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--ink-faint);
+    font-size: 0.85rem;
+  }
+  footer.colophon .mark {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+
+  html { scroll-behavior: smooth; }
+
+  /* ---------- Print hint (screen only) ---------- */
+
+  .print-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 1.5rem 0 0;
+    padding: 0.55rem 1.05rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+    box-shadow: var(--shadow);
+  }
+  .print-hint svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--accent); }
+  .print-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  /* ---------- Print stylesheet ---------- */
+
+  @media print {
+    @page { margin: 1.5cm 1.6cm; }
+
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --paper: #FFFFFF;
+      --paper-raised: #FFFFFF;
+      --paper-sunken: #F2F2F0;
+      --ink: #000000;
+      --ink-soft: #333333;
+      --ink-faint: #555555;
+      --line: #BBBBBB;
+      --line-strong: #999999;
+      --accent-ink: #FFFFFF;
+    }
+
+    body { font-size: 10.5pt; line-height: 1.45; }
+
+    .print-hint, nav.toc { display: none !important; }
+
+    header.masthead { padding: 0 0 1rem; border-bottom: 2px solid var(--ink); }
+    h1.doc-title { font-size: 22pt; }
+    p.subtitle { font-size: 10.5pt; }
+
+    .layout { display: block; padding: 1rem 0 0; }
+    article { max-width: none; }
+
+    a { color: var(--ink); text-decoration: none; }
+
+    /* NOTE: deliberately no break-after/break-inside/orphans/widows hints
+       anywhere in this block. Chromium has a real print-pagination bug where
+       these properties — especially combined with a bordered box, like the
+       h2 rule this used to have — can make it miscalculate and append a run
+       of nearly-empty continuation pages at the very end of a long document;
+       observed here scaling almost exactly with chapter count (~0.6 blank
+       pages per h2) across all three guides. Natural, unhinted page breaks
+       occasionally orphan a heading or split a small box — a minor cosmetic
+       cost worth paying to avoid a print run padded with blank pages. */
+    section.chapter { margin: 0 0 1.1rem; }
+    section.chapter h2 { font-size: 15pt; border-top: none; padding-top: 0; }
+    article h3 { font-size: 12pt; margin: 1rem 0 0.4rem; }
+    h2 .num, h3 .num.small { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+    li.def { background: #FFFFFF; break-inside: avoid; }
+    ul.glossary { display: block; } ul.glossary > li { margin-bottom: 0.7rem; } p.page-chip { display: flex; width: fit-content; } article p.page-chip code { border: none; } ul.glossary > li:has(> ul.nested)::before { display: none; } section.chapter h2, article h3, p.page-chip { break-after: avoid; } tr { break-inside: avoid; } section.chapter h2, section.chapter h2 .num { break-inside: avoid; } article p:has(+ ul), article p:has(+ ol) { break-after: avoid; }
+    p.page-chip { background: #FFFFFF; }
+
+    thead { display: table-header-group; }
+
+    footer.colophon { margin-top: 1rem; padding: 0.8rem 0 0; font-size: 8.5pt; }
+  }
+</style>
+
+<header class="masthead">
+  <div class="shell">
+    <p class="eyebrow">TDR2027 Field Guide</p>
+    <h1 class="doc-title">Event Manager Guide</h1>
+    <p class="subtitle">Running an Event on TheDirectorsRoom.com, from first Version to closed audition.</p>
+    <p class="print-hint">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 7V3h10v4M5 15H3.5A1.5 1.5 0 0 1 2 13.5v-4A1.5 1.5 0 0 1 3.5 8h13A1.5 1.5 0 0 1 18 9.5v4a1.5 1.5 0 0 1-1.5 1.5H15M5 12h10v5H5z"/></svg>
+      This page is formatted for printing — use your browser's own Print command (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) to print it or save it as a PDF.
+    </p>
+  </div>
+</header>
+
+<div class="shell layout">
+  <nav class="toc" aria-label="Table of contents">
+    <p class="toc-label">In this guide</p>
+    <ul><li class="toc-h2"><a href="#s1"><span class="toc-num">1</span>Welcome</a></li>
+<li class="toc-h2"><a href="#s2"><span class="toc-num">2</span>Before you start: the hierarchy</a></li>
+<li class="toc-h2"><a href="#s3"><span class="toc-num">3</span>The Events list</a></li>
+<li class="toc-h2"><a href="#s4"><span class="toc-num">4</span>Starting a new Event</a></li>
+<li class="toc-h2"><a href="#s5"><span class="toc-num">5</span>The Event overview page</a></li>
+<li class="toc-h2"><a href="#s6"><span class="toc-num">6</span>Configuring a Version</a></li>
+<li class="toc-h2"><a href="#s7"><span class="toc-num">7</span>Version Invitations</a></li>
+<li class="toc-h2"><a href="#s8"><span class="toc-num">8</span>Co-Registration Managers</a></li>
+<li class="toc-h2"><a href="#s9"><span class="toc-num">9</span>Pitch Files</a></li>
+<li class="toc-h2"><a href="#s10"><span class="toc-num">10</span>Rooms</a></li>
+<li class="toc-h2"><a href="#s11"><span class="toc-num">11</span>Scoring Rubric</a></li>
+<li class="toc-h2"><a href="#s12"><span class="toc-num">12</span>Web Registration</a></li>
+<li class="toc-h2"><a href="#s13"><span class="toc-num">13</span>Adjudication and your judges</a></li>
+<li class="toc-h2"><a href="#s14"><span class="toc-num">14</span>Tab Room</a></li>
+<li class="toc-h2"><a href="#s15"><span class="toc-num">15</span>Tab Room Reports</a></li>
+<li class="toc-h2"><a href="#s16"><span class="toc-num">16</span>Registration Manager reports</a></li>
+<li class="toc-h2"><a href="#s17"><span class="toc-num">17</span>Registration, in brief</a></li>
+<li class="toc-h2"><a href="#s18"><span class="toc-num">18</span>Common questions and gotchas</a></li></ul>
+  </nav>
+
+  <article>
+<p><em>A guide to running an audition Event on TheDirectorsRoom.com as an Event Manager.</em></p>
+<section class="chapter" id="s1">
+<h2><span class="num">1</span><span class="title">Welcome</span></h2>
+<p>As an Event Manager, you own the whole lifecycle of an honors-choir audition program: you set it up, control who can take part, build the audition environment, and — together with whichever Registration Manager, Tab Room Manager, and other role-holders you bring in — you carry it through registration, adjudication, and results.</p>
+<p>You'll spend most of your time in two modes. Early in a season you're in <strong>configuration mode</strong>: building or cloning a Version, setting dates and fees, writing the Obligations and Application documents, inviting teachers, and setting up rooms and judges. Later you shift into <strong>oversight mode</strong>: watching registration progress, and — once adjudication starts — tracking scores, applying Ensemble Cut-offs, and closing the audition so teachers can see results. You don't have to do every one of these tasks personally; several pages in this guide are really built for a Registration Manager, Co-Registration Manager, Tab Room Manager, or Web Registration Manager you've delegated to, but as Event Manager you can always reach them too.</p>
+</section>
+<section class="chapter" id="s2">
+<h2><span class="num">2</span><span class="title">Before you start: the hierarchy</span></h2>
+<p>Everything in this guide nests inside one hierarchy. Understanding it up front makes every other page make sense:</p>
+<ul class="glossary"><li class="def"><dfn>Organization</dfn><span class="def-body">the sponsoring body (for example, a state music association). Owns one or more Events.</span></li><li class="def"><dfn>Event</dfn><span class="def-body">the audition program itself, run on a recurring schedule (usually annual). Holds the stable stuff that rarely changes year to year: which Ensembles it produces, how many auditions/ensembles it allows.</span></li><li class="def"><dfn>Version</dfn><span class="def-body">one specific year's run of an Event — "the 2027 All-State Chorus," not "All-State Chorus" in general. Holds everything that <em>does</em> change year to year: dates, fees, rules, invitations, rooms, and the actual Candidates.</span></li><li class="def"><dfn>Ensemble</dfn><span class="def-body">a choir produced as the output of a Version (Mixed Chorus, Treble Choir, etc.). Ensembles belong to the Event, but each Version decides which Voice Parts and grades feed into them that year.</span></li><li class="def"><dfn>Voice Part</dfn><span class="def-body">S1, S2, A1, A2, T1, T2, B1, B2, and so on.</span></li><li class="def"><dfn>Student</dfn><span class="def-body">a durable person record that belongs to a Teacher's roster and persists across every Event and Version.</span></li><li class="def"><dfn>Candidate</dfn><span class="def-body">one Student's enrollment into one specific Version. A new Candidate record is created every year a Student auditions, and it moves through a status lifecycle as registration and adjudication proceed: <code>eligible → pending → registered</code>, then on to <code>withdrew</code>/<code>teacher_withdrawn</code>, or into adjudication outcomes (<code>adjudicated</code>, <code>no_show</code>, <code>incomplete</code>, <code>accepted</code>, <code>not_accepted</code>), and finally <code>declined</code>/<code>removed</code> after acceptance.</span></li><li class="def"><dfn>Teacher</dfn><span class="def-body">registers Candidates for a Version.</span></li></ul>
+<p><strong>Roles are granted per-Version</strong>, not app-wide — a person can be Event Manager on one Version and hold no role at all on another. In practice, though, holding <strong>Event Manager</strong> on <em>any one</em> Version of an Event gives you full management rights over that whole Event and every one of its Versions — you don't need to be re-added to each new Version separately. The other roles (Registration Manager, Co-Registration Manager, Web Registration Manager, Tab Room Manager, Rehearsal Manager) are scoped to the specific Version they're assigned on.</p>
+</section>
+<section class="chapter" id="s3">
+<h2><span class="num">3</span><span class="title">The Events list</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Events</span><code class="chip-route">/events</code></p>
+<p>This is your landing page — every Event you're a Founder, an Event Manager on, or hold any other version-scoped role on. Each row shows the Event's name, organization, frequency, audition/ensemble counts, and status badge (<strong>Sandbox</strong>, <strong>Active</strong>, <strong>Inactive</strong>, or <strong>Closed</strong>). Click <strong>Versions</strong> on a row to open that Event's overview page.</p>
+<p>If you're currently an assigned judge on an open adjudication window somewhere, you'll also see a teal <strong>Adjudicate</strong> button letting you jump straight into scoring.</p>
+<p>A first-visit guided tour is available via the <strong>Take a tour</strong> button in the top right.</p>
+<p>You won't see an "Add" button on this page unless you're a Founder — that's intentional. As an Event Manager, you start a new Event through the separate self-service flow described next, not by editing this list directly.</p>
+</section>
+<section class="chapter" id="s4">
+<h2><span class="num">4</span><span class="title">Starting a new Event</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Start a New Event</span><code class="chip-route">/events/new, reached from your Dashboard</code></p>
+<p>Any teacher can start a brand-new Event — you don't need to be invited or pre-authorized. Fill in the Event Name, an optional Short Name, the sponsoring Organization, and how often it recurs (Annual, Biannual, Biennial, or Monthly), then click <strong>Create Event</strong>. You can also add other Event Managers here.</p>
+<p>Doing this creates the Event <em>and</em> its first Version together, both starting in <strong>Sandbox</strong> status, and automatically makes you the Event Manager. Sandbox means the Event/Version isn't public yet — you can configure everything (dates, fees, rules, eligibility, rooms) before anyone else sees it.</p>
+<h3><span class="title">Setup questions and the Setup checklist</span></h3>
+<p>A new Event's first Version opens a short set of <strong>setup questions</strong>. Your answers fill in settings and trim the checklist to what applies to you. Skip anything you're unsure of; you can come back any time.</p>
+<p>The <strong>Setup checklist</strong> lists every decision the Version needs, in the order you'll need them. Its progress card appears with each Version on the Event overview page (§5). Items update on their own as you fill things in, and <strong>Looks right</strong> confirms a setting you've checked and want to keep. After cloning, settings carried over are marked for review. The Version's Registration Manager can open the checklist too.</p>
+<p>The checklist also controls activation: a Version can't move from Sandbox to Active until its before-registration items are finished. If any remain, your other changes are saved and you'll see what's left. Activating a Version also makes its Event Active.</p>
+</section>
+<section class="chapter" id="s5">
+<h2><span class="num">5</span><span class="title">The Event overview page</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Events → [Event Name]</span><code class="chip-route">/events/{event}</code></p>
+<p>This is Event home base, with two tabs: <strong>Versions</strong> and <strong>Ensembles</strong>. A guided tour (the "Take a tour" button) walks through both tabs, including the tab switch itself.</p>
+<h3><span class="title">Versions tab</span></h3>
+<p>Lists every Version of this Event, newest first, with a row of color-coded tool buttons under each one (only the buttons you actually have access to appear):</p>
+<ul class="glossary"><li class="def"><dfn>Configure</dfn><span class="def-body">the big Version setup screen (§6).</span></li><li class="def"><dfn>Invitations</dfn><span class="def-body">build the teacher invitation list (§7).</span></li><li class="def"><dfn>Pitch Files</dfn><span class="def-body">the audio/video reference library (§9).</span></li><li class="def"><dfn>Co-Registration Managers</dfn><span class="def-body">only if you're the Event Manager or that Version's Registration Manager (§8).</span></li><li><strong>Scoring Rubric</strong> / <strong>Rooms</strong> — the audition environment, available to Registration/Co-Registration Managers too, not just you (§10–§11).</li><li class="def"><dfn>Reports</dfn><span class="def-body">the Registration Manager reporting hub, same broadened access (§16).</span></li><li class="def"><dfn>Tab Room</dfn><span class="def-body">available to a Tab Room Manager as well as you (§14).</span></li><li class="def"><dfn>Web Registration</dfn><span class="def-body">available to a Web Registration Manager as well as you (§12).</span></li><li class="def"><dfn>Scorecard</dfn><span class="def-body">registration, adjudication, and selection figures for this Version, for Event Managers only (§13–§14).</span></li></ul>
+<p><strong>Add Version</strong> starts a new periodic run of this Event. If a prior Version exists, most of its configuration is <strong>copied from the latest Version</strong>: settings, dates, fees, requirements, documents, pitch files, Rooms, and invitations. You only fill in the new Version's Name, Short Name, and Senior Class Of. It starts in Sandbox, and the Obligations and Application start as drafts. Each date moves forward one year, at the same time of day, so review them against the new calendar. The latest Version's Event Managers carry over, and you become one too if you weren't already.</p>
+<p><strong>Not copied:</strong> every other role, judges, and candidates. Assign roles in Configure → Roles (§6), Co-Registration Managers on their own screen (§8), and judges in Rooms (§10). Rooms keep only the score categories that belong to the Event's default rubric; reassign any that were customized for the old Version. Cut-off Strategy, Share Results, and Judge check-ins on the General tab aren't copied either, so set them again.</p>
+<h3><span class="title">Ensembles tab</span></h3>
+<p>Lists every Ensemble this Event produces. <strong>Add Ensemble</strong> creates one with a Name, Short Name, and Abbreviation. Each Ensemble card then lets you set:</p>
+<ul class="glossary"><li class="def"><dfn>Eligible Grades</dfn><span class="def-body">which grade levels (4–12) may audition for this Ensemble.</span></li><li class="def"><dfn>Voice Parts</dfn><span class="def-body">which voice parts this Ensemble accepts.</span></li></ul>
+<p>Both save independently with their own <strong>Save Grades</strong> / <strong>Save Voice Parts</strong> buttons.</p>
+</section>
+<section class="chapter" id="s6">
+<h2><span class="num">6</span><span class="title">Configuring a Version</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Configure</span><code class="chip-route">/events/versions/{version}/edit</code></p>
+<p>This is the main setup screen for a single Version, organized into eight tabs in this order: <strong>General, Dates, Fees, Requirements, Application, Obligations, Payments, Roles.</strong> Only the Event Manager can reach this screen.</p>
+<h3><span class="title">General</span></h3>
+<p>The bulk of a Version's identity and rules:</p>
+<ul class="glossary"><li><strong>Version Name</strong>, <strong>Short Name</strong>, <strong>Senior Class Of</strong> (the graduating class year eligible seniors belong to).</li><li class="def"><dfn>Eligible Grades</dfn><span class="def-body">grades allowed to register, translated into graduating class years under the hood. Leave empty to allow any grade the Event itself permits.</span></li><li class="def"><dfn>Status</dfn><span class="def-body">Sandbox, Active, Inactive, or Closed. Activating requires a finished Setup checklist (§4). To end an audition, use Close Audition (§14) rather than setting Closed here.</span></li><li class="def"><dfn>Application Type</dfn><span class="def-body"><code>Pdf</code> (a printed document with ink signatures) or <code>EApplication</code> (digital signatures via StudentFolder.info).</span></li><li class="def"><dfn>Audition Type</dfn><span class="def-body">In Person or Remote. In-person auditions also ask for an <strong>Audition Slot</strong> duration in minutes.</span></li><li class="def"><dfn>Upload Type</dfn><span class="def-body">None, Audio, or Video. Choosing Audio/Video reveals an <strong>Expected Upload Files</strong> panel where you define the generic file labels a Candidate must upload (e.g. "scales," "solo," "quintet"), each with a display order — add one at a time with <strong>Add</strong>, then <strong>Save Upload Files</strong>.</span></li><li class="def"><dfn>Judge Count</dfn><span class="def-body">how many judges sit in each audition room.</span></li><li class="def"><dfn>Score Order</dfn><span class="def-body">Ascending (lower score is better, "golf") or Descending (higher score is better, "bowling").</span></li><li class="def"><dfn>Cut-off Strategy</dfn><span class="def-body">how the Tab Room's Ensemble Cut-offs page will assign Candidates to Ensembles once adjudication is done. This must be set here before that page becomes usable. Four options, described in full in §14:</span></li><li><ul class="nested"><li><em>Single ensemble</em></li><li><em>Multiple ensembles, cascading cutoffs</em></li><li><em>Multiple ensembles, alternating cutoff</em></li><li><em>Multiple ensembles defined by grade</em></li></ul></li><li class="def"><dfn>Pitch File Visibility</dfn><span class="def-body">Both (Teacher &amp; Candidate), Candidate Only, or Teacher Only.</span></li><li class="def"><dfn>Share Results</dfn><span class="def-body">when on, the public (no name/school) combined score PDF is automatically sent to every participating teacher once you release results.</span></li><li class="def"><dfn>Judge check-ins</dfn><span class="def-body">when on, judges get a short thank-you and optional questions as they work through their Room (§13).</span></li><li class="def"><dfn>Audition Cap Per School</dfn><span class="def-body">optional. Limits one school's active candidates per audition group; Ensembles that share a Voice Part count as one group.</span></li><li><strong>Max Registrants</strong> / <strong>Max Upper Voice Registrants</strong> — optional. These limit how many registered students are listed on a teacher's Estimate Form; they don't stop anyone from registering.</li></ul>
+<h3><span class="title">Dates</span></h3>
+<p>One entry per milestone; some have an end date. Some dates control access, and others are for reference:</p>
+<div class="table-wrap"><table><thead><tr><th>Date type</th><th>What it controls</th></tr></thead><tbody><tr><td>Admin Access</td><td>Reference only; people with a Version role aren't restricted by it.</td></tr><tr><td>Teacher Access</td><td>When the Version opens on teachers' Registrations page. No end date. You're emailed if it's about to open, or just has, and the Version isn't Active.</td></tr><tr><td>Candidate Access</td><td>When students can edit their registration on StudentFolder.info. Pitch files and student registration payments stay open until Final Teacher Changes (payments stop sooner if adjudication starts).</td></tr><tr><td>Final Teacher Changes</td><td>The registration cut-off. After it, Eligible and Pending candidates can't become Registered through teachers' changes, and teachers can't change voice parts or recordings. If it isn't set, the Postmark Deadline is used. No end date.</td></tr><tr><td>Postmark Deadline</td><td>When mailed materials must be postmarked. It also serves as the registration cut-off when Final Teacher Changes isn't set.</td></tr><tr><td>Adjudication</td><td>When named judges can access the adjudication pages, start to end.</td></tr><tr><td>Tab Room</td><td>Reference only. Tab Room Managers can open the Tab Room at any time, but scores and cut-offs are locked while the Version is Closed.</td></tr><tr><td>Participation Fee Payment</td><td>When online Participation payment is open, once the Version is Closed. Checks and cash can be recorded at any time.</td></tr><tr><td>Rehearsal</td><td>Reference only.</td></tr></tbody></table></div>
+<h3><span class="title">Fees</span></h3>
+<p>Registration, On-Site Registration, Participation, E-Payment Surcharge, and Housing — all entered in dollars, stored in cents. <strong>Registration</strong> and <strong>Participation</strong> are billed as two separate, never-combined charges: registration is owed by any non-withdrawn Candidate any time before the Version closes, while participation is only owed by an <em>Accepted</em> Candidate, and only becomes payable once the Version is closed. To excuse one student from a fee, use a fee waiver (§16). The E-Payment Surcharge is added once to each online checkout. The On-Site Registration fee is shown on the Application but isn't charged by the site.</p>
+<h3><span class="title">Requirements</span></h3>
+<ul class="glossary"><li class="def"><dfn>Membership</dfn><span class="def-body">whether a membership card is required, and an optional "valid thru" date.</span></li><li class="def"><dfn>Mail</dfn><span class="def-body">whether teachers must mail physical materials to complete registration.</span></li><li class="def"><dfn>Optional Fields Collected at Registration</dfn><span class="def-body">three groups of checkboxes: Candidate fields (Birthday, Shirt Size, Height, Home Address), Emergency Contact fields (Name, Cell, Email), and Other (Teacher Cell). Whatever you check here becomes a required registration milestone for every Candidate (§17), with two exceptions: Teacher Cell isn't a milestone, and Emergency Contact Cell and Email count only when Name is also checked.</span></li><li class="def"><dfn>Eligible Counties</dfn><span class="def-body">leave all unchecked to allow any county; check specific ones to restrict both teacher eligibility (§7) and, later, Registration Manager reporting scope.</span></li><li class="def"><dfn>Ensemble Fill Order</dfn><span class="def-body">when multiple Ensembles share one candidate pool, this sets which fills first (lower number = higher priority). Only shown once the Event has Ensembles.</span></li></ul>
+<h3><span class="title">Application</span></h3>
+<p>Configures the Candidate Application — the actual document students, parents, and (in Pdf mode) teachers/principals sign. The header, candidate summary table, and fee amounts are always rendered live from real data; only the text bodies below are authored:</p>
+<ul class="glossary"><li><strong>Schedule</strong> (optional) and <strong>Policies</strong> (optional) — free text, shown only when filled in.</li><li><strong>Student Endorsement</strong> and <strong>Parent/Guardian Endorsement</strong> — always required.</li><li class="def"><dfn>Teacher/Principal Endorsement</dfn><span class="def-body">only shown, and only required, when Application Type is <code>Pdf</code>.</span></li></ul>
+<p>Each editor has an <strong>Insert token</strong> picker for merge fields (candidate name, voice part, grade, school, fees, etc.), resolved with real data when a Candidate's actual document is generated. Use <strong>Save</strong>, <strong>Publish</strong> (visible to Candidates only once published), <strong>Unpublish</strong>, <strong>Preview</strong>, or <strong>Print Preview PDF</strong>.</p>
+<h3><span class="title">Obligations</span></h3>
+<p>A "Teacher Obligations" document — rules and commitments an invited teacher must agree to before registering students. Same authoring pattern as Application: a <strong>Title</strong> (optional) and rich-text <strong>Obligations Text</strong> with merge-field tokens like <code>{{versionShortName}}</code>, plus <strong>Save</strong>, <strong>Publish</strong>/<strong>Unpublish</strong>, and <strong>Preview</strong>.</p>
+<p><strong>This is an iron gate.</strong> A teacher must Accept the published Obligations before they can do anything else on that Version — no dashboard, no candidate pages, nothing. If a teacher <strong>Rejects</strong>, every Candidate they've enrolled who's still in an active pre-adjudication state is automatically bulk-withdrawn, and the teacher is locked out of every Version page until they change their answer. If they later re-accept, those withdrawn Candidates are automatically reinstated and re-checked against the registration checklist — you don't have to manually re-enroll anyone. A <strong>Draft</strong> obligation is completely invisible to teachers; only <strong>Published</strong> ones are ever shown.</p>
+<h3><span class="title">Payments</span></h3>
+<p>Two distinct things live on this tab:</p>
+<ul class="glossary"><li class="def"><dfn>Vendor Credential</dfn><span class="def-body">Square or PayPal setup. This belongs to the <strong>Event</strong>, not just this Version — every Version of the same Event shares one business account. You pick an Environment (Sandbox or Production; which one is actually <em>used</em> app-wide is a separate deployment setting, so you can safely prepare or review either without disturbing the other), then Vendor, Account/Client ID, API Secret, and Webhook Signing Key. Secrets are never redisplayed once saved — leave them blank to keep the existing value.</span></li><li class="def"><dfn>Accept Electronic Payment</dfn><span class="def-body">this part <em>is</em> per-Version. Choose whether teachers may pay their balance electronically, whether payment is <strong>online only, with no checks</strong> (you can still record an exception), and whether teachers may let their students pay online. Each teacher then decides for their own students, and student payments are credited toward that teacher's balance.</span></li></ul>
+<h3><span class="title">Roles</span></h3>
+<p>Assign or remove the five generic version-scoped roles here: <strong>Event Manager, Registration Manager, Web Registration Manager, Tab Room Manager, Rehearsal Manager.</strong> (<strong>Co-Registration Manager</strong> is deliberately <em>not</em> assignable here — it has its own screen, §8, because it always comes bundled with a county assignment.) Search for a person by name, pick a role, and <strong>Assign Role</strong>. Assigning a role to a teacher also invites them to the Version. Only one Registration Manager is allowed per Version at a time — assigning a second is blocked until the first is removed. The Registration Manager's row also has an <strong>Edit mail-to address</strong> button for the physical mailing address printed on the Estimate Form (§18's FAQ has more on this).</p>
+</section>
+<section class="chapter" id="s7">
+<h2><span class="num">7</span><span class="title">Version Invitations</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Invitations</span><code class="chip-route">/events/versions/{version}/invitations</code></p>
+<p>Controls exactly which teachers may enroll Candidates in this Version. A teacher is <em>eligible</em> (computed automatically, nothing to configure directly beyond Requirements' Eligible Counties) if they have an active, verified school <strong>and</strong> that school's county is on this Version's county list. If the Version has no county restriction at all, every teacher with an active, verified school is eligible. Organization membership does not make a teacher eligible on its own.</p>
+<p>The roster table lists every eligible teacher with their school/county, membership expiration (shown for reference only), and current status (Eligible, Invited, Obligated, or Participating). Actions:</p>
+<ul class="glossary"><li>Check a teacher's box to invite them, or use <strong>Invite All</strong> to invite everyone currently eligible and not yet invited.</li><li>Uncheck the box to un-invite, or use <strong>Remove All</strong> to bulk-remove everyone still just at "Invited."</li><li><strong>Upload Directors</strong> adds many directors at once from a CSV file. Download the template, fill in one row per director, and review the preview before anything is saved. Directors already in the system are matched by email and their details aren't changed; new ones get an account. Everyone is invited to this Version.</li><li>Search and a status filter (click a status tile to filter to it, click again to clear) help on a large roster.</li></ul>
+<p><strong>Guardrail:</strong> once a teacher has moved past plain "Invited" — they've agreed to Obligations, or gone further — you can no longer remove their invitation from here. The system tells you why instead of silently doing nothing.</p>
+</section>
+<section class="chapter" id="s8">
+<h2><span class="num">8</span><span class="title">Co-Registration Managers</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Co-Registration Managers</span><code class="chip-route">/events/versions/{version}/co-registration-managers</code></p>
+<p>Reachable by you or by that Version's Registration Manager (not by a Co-Registration Manager themselves). Lets a Registration Manager build out their own support team without exposing the rest of Version configuration.</p>
+<p>Set the Version's counties first (Configure → Requirements, §6); without them there's nothing to assign. <strong>Assign Co-Registration Manager</strong> by searching for their name, then check which of the Version's counties they're responsible for. Counties are mutually exclusive — one county can only be claimed by one Co-Registration Manager on a given Version at a time, and any county already claimed by someone else won't be offered. The same form optionally captures that manager's physical mail-to address (recipient name, organization/school line, address, city/state/zip) — it's fine to leave blank now and fill in later; leaving it blank after it was previously filled in removes the saved address rather than erroring.</p>
+</section>
+<section class="chapter" id="s9">
+<h2><span class="num">9</span><span class="title">Pitch Files</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Pitch Files</span><code class="chip-route">/events/versions/{version}/pitch-files</code></p>
+<p>An ordered, per-voice-part library of reference audio/video/PDF material (scales, solo excerpts, quintet mixes, etc.) that teachers and/or candidates can access, depending on the Pitch File Visibility setting from §6.</p>
+<p><strong>Add</strong> a file: a Name, the Voice Part it applies to (must be one the Event's Ensembles actually use — or the seeded catch-all "ALL" part, which shows regardless of voice-part filtering), an optional Description, and the file itself (<code>mp3, wav, m4a, pdf, mp4, mov</code>, up to 50 MB). To give a PDF a <strong>Read</strong> link instead of an audio player, name it exactly "pdf". Editing lets you replace the file. Add Version carries pitch files over, and replacing or removing one in this Version doesn't affect the others. Search, and filter by Voice Part or file name, are available above the table. <strong>Reordering works by drag-and-drop</strong> directly in the table, or via the numeric order fields and <strong>Save Order</strong> as a fallback.</p>
+</section>
+<section class="chapter" id="s10">
+<h2><span class="num">10</span><span class="title">Rooms</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Rooms</span><code class="chip-route">/events/versions/{version}/rooms</code></p>
+<p>Available to you, or a Registration/Co-Registration Manager on this Version — not Event-Manager-exclusive, because it's genuinely part of running registration/adjudication logistics. Defines the physical (or virtual) rooms candidates are judged in.</p>
+<p><strong>Add</strong> a room: a Name, an optional <strong>Tolerance</strong> (the acceptable point spread between judges' totals — leave blank for "not applied," or set to <code>0</code> to require judges' scores to match exactly), which score categories apply in this room, which voice parts are heard here, and an inline judge list (search by name, assign a judge type — Head Judge, Lead Judge, Judge 1–4, Judge Monitor, or Monitor). When you choose a judge, you'll also see their assignment history across every other Version of this same Event, so you can avoid stacking the same person into a high-volume room every year. Reordering is drag-and-drop, same as Pitch Files. Each Room shows its candidate count, and <strong>Print roster</strong> gives you a PDF of every Room.</p>
+<p>Some things to know about judges:</p>
+<ul class="glossary"><li><strong>They need an account.</strong> The search finds any TheDirectorsRoom.com account that isn't a student's.</li><li><strong>Assign each judge to one Room per Version.</strong> The Adjudicate page opens only one (§13).</li><li><strong>Everyone listed must score.</strong> A candidate is Completed only when every person in the Room's judge list has scored them, including a Judge Monitor or Monitor. Don't list anyone who won't be scoring.</li><li><strong>Removing a judge or Room deletes saved scores.</strong> You'll see what would be lost first; <strong>Keep scores</strong> backs out. To replace a judge who has scores, use <strong>Add judge</strong>; their row can't be reassigned.</li></ul>
+</section>
+<section class="chapter" id="s11">
+<h2><span class="num">11</span><span class="title">Scoring Rubric</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Scoring Rubric</span><code class="chip-route">/events/versions/{version}/scoring-rubric</code></p>
+<p>Same broadened access as Rooms. Defines the categories and factors judges score against — a two-level structure (categories contain factors).</p>
+<p>By default a Version <strong>inherits</strong> the Event's own rubric — editing here edits the Event-wide default, and every Version that hasn't customized sees the change. Click <strong>Customize for this Version</strong> to fork a private copy just for this Version (the Event default is untouched); once customized, a <strong>Revert to Event default</strong> button appears to discard the Version-specific copy and go back to inheriting. This is all-or-nothing — there's no way to override just one category while inheriting the rest.</p>
+<p>Each factor defines Best/Worst score, an Interval (for non-consecutive scoring steps, e.g. 3 → 3, 6, 9, 12), a Multiplier, and an optional per-factor Tolerance (currently informational only — tolerance is actually enforced at the Room level, §10). Ordering is numeric inputs + <strong>Save Order</strong> for both categories and factors within a category — not drag-and-drop at this level.</p>
+</section>
+<section class="chapter" id="s12">
+<h2><span class="num">12</span><span class="title">Web Registration</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Web Registration</span><code class="chip-route">/events/versions/{version}/web-registration</code></p>
+<p>The first three tabs are for you and that Version's <strong>Web Registration Manager</strong>. A Registration or Co-Registration Manager sees only Registration History and Voice Part Audit; a Co-Registration Manager sees only their own counties.</p>
+<p><strong>Impersonate Teacher.</strong> Search for any teacher invited to this Version and log in as them to help with their registration directly. This impersonation is deliberately boxed in: it's locked to this one Version's Registration pages and blocked from that teacher's account/profile settings entirely. A "Return to Web Registration" banner lets you step back out at any time.</p>
+<p><strong>Preview Student.</strong> Search this Version's students and see one student's StudentFolder.info pages exactly as they do. You can fill in missing profile details on their behalf. Signing, uploading, paying, and changing schools stay disabled.</p>
+<p><strong>Transfer Students.</strong> Move students (and their current Candidate records) from one invited teacher/school to another — covers a teacher replacement, a cross-school transfer, or a grade-band promotion (e.g. middle school to high school). Pick a <strong>From</strong> school and teacher first — every current student there starts pre-checked, uncheck the ones you don't want to move. Only once From is fully specified (school, teacher, and at least one checked student) does <strong>Transfer To</strong> become selectable. The same teacher can never be offered as both From and To when the same school is picked on both sides, since that would be a no-op that can corrupt roster data. An inactive teacher can be chosen under From, so you can move the students of someone who has left. Click <strong>Transfer N Students</strong> to execute.</p>
+<p><strong>Registration History.</strong> Search for a teacher or student to see what happened and when in this Version, who did it, and what's still incomplete. Times are Eastern. <strong>Download .txt</strong> saves a copy to send. Two limits: actions taken while impersonating someone are recorded under that person's account, and some earlier states, such as replaced recordings and removed signatures, aren't kept. Scores and contact details never appear, and outcomes stay hidden until results are released.</p>
+<p><strong>Voice Part Audit.</strong> Listen to candidates' approved recordings and correct a voice part that doesn't match. Only voice parts offered for the student's grade can be chosen, and <strong>Grade mismatch only</strong> finds candidates whose voice part isn't. Filter by status, voice part, or name; only active candidates are listed at first. Each change asks whether the recordings match the new part. <strong>Yes, they match</strong> keeps the recordings and their approvals. <strong>No, remove them</strong> permanently deletes every recording for that candidate, and after the deadline for teacher changes they can't be uploaded again. If the candidate already has scores, use Change Voice Part in Add/Edit Scores instead (§14).</p>
+</section>
+<section class="chapter" id="s13">
+<h2><span class="num">13</span><span class="title">Adjudication and your judges</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Adjudicate</span><code class="chip-route">/events/versions/{version}/adjudicate</code></p>
+<p>This is the judge-facing scoring screen. You can only open it if you're personally assigned as a judge in a Room for this Version (§10) — being Event Manager alone does not grant access.</p>
+<p>The <strong>Adjudicator Guide</strong>, in the User Guides section of the sidebar, walks judges through this page and includes a picture of it. Directors can open it; accounts with a student record can't, so send those judges the PDF. The rest of this section covers your side.</p>
+<h3><span class="title">Before the window opens</span></h3>
+<p>The site doesn't email judges when you assign them. Tell each judge their Room and dates, and point them to the Adjudicator Guide. A judge sees the teal <strong>Adjudicate</strong> button on the Events page only when all of these are true:</p>
+<ul class="glossary"><li>They're assigned to a Room in this Version.</li><li>The Version's Status is Active.</li><li>Today falls within the Adjudication date (§6).</li><li>Their account doesn't belong to a currently enrolled student.</li></ul>
+<p>Check that every Room has its score categories, voice parts, and judges. A Room without score categories shows judges "This room has no scoring rubric," and they can't score anything.</p>
+<h3><span class="title">What judges see</span></h3>
+<ul class="glossary"><li class="def"><dfn>Judges</dfn><span class="def-body">everyone in the Room, with role, school, email address, and cell phone when on file.</span></li><li class="def"><dfn>Room Progress</dfn><span class="def-body">how many candidates are Completed, Pending, Non-adjudicated, or in Error.</span></li><li class="def"><dfn>Candidates</dfn><span class="def-body">candidate numbers only, with no names or schools, grouped by voice part. Red means no scores yet, yellow some, green every judge has scored, and black more scores than the rubric calls for. A check mark means that judge has finished the candidate; a red asterisk means out of tolerance.</span></li><li class="def"><dfn>Recordings</dfn><span class="def-body">remote auditions only: the candidate's approved recordings that match the Room's score categories.</span></li><li class="def"><dfn>Score</dfn><span class="def-body">one score for every factor. A partial score sheet can't be saved.</span></li><li class="def"><dfn>Room Scores</dfn><span class="def-body">every judge's scores for a candidate. It stays hidden until the judge has saved their own.</span></li></ul>
+<p>Judges can change their scores as often as they like while the window is open. There's no final Submit button; scores count as soon as they're saved.</p>
+<h3><span class="title">Tolerance</span></h3>
+<p>Tolerance compares each judge's total across the Room's whole rubric, using scores as entered, before multipliers. The totals on the Adjudicate page include multipliers, so the two may not appear to match. Being out of tolerance never blocks a save. Tell your judges whether and how you expect them to adjust.</p>
+<h3><span class="title">Judge check-ins</span></h3>
+<p>When <strong>Judge check-ins</strong> is on (Configure → General, §6), judges get a short thank-you and up to three optional questions after a save at one-third, two-thirds, and one candidate to go. Small Rooms may see fewer. Answers appear on the Scorecard once three judges have answered, combined and never by judge.</p>
+<h3><span class="title">Following progress</span></h3>
+<p>Open <strong>Scorecard</strong> from the Event overview page (§5) and choose the <strong>Adjudication</strong> tab. It refreshes every two minutes and shows, among other things:</p>
+<ul class="glossary"><li>Overall progress, and whether judges will finish on time at their recent pace.</li><li class="def"><dfn>Judges who may need a nudge</dfn><span class="def-body">not started, barely started, or idle, with email links.</span></li><li class="def"><dfn>Judges scoring their own students</dfn><span class="def-body">judges with students they teach, or from a school where they teach, in their Room. The Adjudicate page can't warn judges about this, so check it early.</span></li><li class="def"><dfn>Rooms</dfn><span class="def-body">each judge's progress and pace. Where playback is tracked, you'll also see scores saved before a recording finished.</span></li><li class="def"><dfn>Judge check-ins</dfn><span class="def-body">response rate and combined answers.</span></li></ul>
+<p>Your Tab Room Manager can't open the Scorecard; they follow progress on Adjudication Tracking (§14).</p>
+<h3><span class="title">When a judge needs help</span></h3>
+<ul class="glossary"><li class="def"><dfn>Can't reach the page</dfn><span class="def-body">check the four conditions above.</span></li><li class="def"><dfn>Scored the wrong candidate</dfn><span class="def-body">a judge can save correct scores over wrong ones but can't clear a score sheet.</span></li><li class="def"><dfn>Lost internet</dfn><span class="def-body">saved scores are safe. The judge can give you the rest on paper, and the Tab Room can enter them with Add/Edit Scores (§14).</span></li><li class="def"><dfn>The window has closed</dfn><span class="def-body">extend the Adjudication date, or use Add/Edit Scores.</span></li><li class="def"><dfn>A recording is missing or unclear</dfn><span class="def-body">only approved recordings appear, and each must be uploaded under a label that matches one of the Room's score categories.</span></li><li class="def"><dfn>Assigned to two Rooms</dfn><span class="def-body">the Adjudicate page opens only one Room per judge in each Version. Assign each judge to one Room.</span></li></ul>
+</section>
+<section class="chapter" id="s14">
+<h2><span class="num">14</span><span class="title">Tab Room</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Tab Room</span><code class="chip-route">/events/versions/{version}/tab-room</code></p>
+<p>Available to you or that Version's <strong>Tab Room Manager</strong>. This is the hub linking to Add/Edit Scores, Adjudication Tracking, Ensemble Cut-offs, and Close Audition, plus its own Reports section (§15).</p>
+<h3><span class="title">Add/Edit Scores</span></h3>
+<p>Search a Candidate by id or last name, then enter or correct any judge's scores on their behalf — useful for a paper backup entry or fixing a mistake. Every score you enter here is flagged as <strong>overridden</strong>, distinguishing a Tab Room correction from the judge's own original entry. <strong>Changing a candidate's voice part on this page is destructive</strong>: it deletes every score already recorded for them, since scores are tied to a specific voice part's rubric. You'll get an explicit warning before it happens. If the candidate has recordings, you'll also be asked whether they match the new voice part; answering no permanently deletes them. For remote auditions you can play the same recordings the judge hears. If Ensemble Cut-offs has already resolved the candidate, a warning reminds you to re-evaluate the cut-offs after saving. Scores can't be changed once the Version is Closed; reopen it first.</p>
+<h3><span class="title">Adjudication Tracking</span></h3>
+<p>Read-only progress dashboards: an overall completion bar, a Red/Amber/Green status per room (red = not started or has an error, amber = in progress, green = every candidate completed), and a per-candidate badge grid with a judge-by-judge score breakdown on hover. Auto-refreshes roughly every 10 seconds while open.</p>
+<h3><span class="title">Ensemble Cut-offs</span></h3>
+<p>Requires a Cut-off Strategy on the General tab (§6) — otherwise this page won't open. Every Voice Part appears side by side, with its scores ranked best to worst. How you apply a cut-off depends on the strategy:</p>
+<ul class="glossary"><li><strong>Single ensemble</strong> / <strong>Multiple ensembles, alternating cutoff</strong> — click a score and confirm. That resolves the whole Voice Part: everyone at or better than the score is accepted, and everyone else is Not Accepted. Candidates with no scores become No Show and partially scored ones become Incomplete, so make sure judging is finished first.</li><li><strong>Multiple ensembles, cascading cutoffs</strong> / <strong>Multiple ensembles defined by grade</strong> — click a score to set one Ensemble's line; it applies at once. Click inside an Ensemble's band to move its line, or below every line to set the next Ensemble's. <strong>Reset</strong> clears every line in a Voice Part and returns its candidates to undecided. Everyone below the lines stays undecided until you finalize.</li></ul>
+<p><strong>Finalize — reject remaining</strong> appears for the two strategies that set a line per Ensemble. It runs once for the <strong>whole Version</strong>, not for each Voice Part. It marks everyone below the lines Not Accepted and anyone with no scores No Show, after showing you how many of each. It won't run while any candidate is partially scored, over-scored, or out of tolerance, or while an Ensemble with candidates still available has no line; the page lists what to fix first.</p>
+<p>Tied candidates always move together — ties are never split. A decided Voice Part collapses to a "Resolved" summary; <strong>Reopen</strong> only expands it again and changes nothing. You can re-run cut-offs as often as you need before closing, and clicking a different score re-decides that Voice Part, including moving accepted candidates back out. If scores change after a cut-off, re-apply it. Cut-offs are locked while the Version is Closed.</p>
+<p>The page also shows accepted counts, a pie chart per Ensemble, and a History panel. Past seasons can be typed in; the current season is recorded for you when you close.</p>
+<h3><span class="title">Close Audition</span></h3>
+<p>The final step. <strong>Close Audition</strong> marks the Version Closed and makes results visible to teachers. These are two different things: setting Status to Closed on the General tab does <em>not</em> release results; only this page does. An optional checkbox <strong>emails participating teachers</strong> that results are available, signed with your name.</p>
+<p>When a Cut-off Strategy is set, closing is refused while any Registered candidate is still undecided. The page lists them by voice part and tells you whether to finalize or apply a cut-off first.</p>
+<p>Closing also:</p>
+<ul class="glossary"><li>Records this season's accepted counts in the Ensemble Cut-offs History panel.</li><li>Captures the Version's analytics, which adds <strong>Download analytics report</strong> to the Scorecard.</li><li>Builds the Ensemble Participants CSVs (§16, Downloads).</li><li>Prepares the public combined scores for teachers, if Share Results is on.</li><li>Schedules the platform-usage invoice, emailed to this Version's Event Managers 24 hours later and sent only once.</li></ul>
+<p><strong>Reopen</strong> hides results again for corrections, puts the Version back to Active, and cancels the invoice if it hasn't been sent; closing again restarts the 24 hours. It never undoes an accept or not-accept decision. Closing again refreshes the analytics and the CSVs.</p>
+<h3><span class="title">After the audition: the Scorecard</span></h3>
+<p>The Scorecard's <strong>Registration</strong> tab shows current figures, weekly trends, when students registered, and which schools returned, along with students still Pending after the Postmark Deadline. Event Managers are emailed its headline figures each Monday until adjudication begins. The <strong>Selection</strong> tab fills in once cut-offs are applied: outcomes, how close each cut-off was, and how scores were distributed. Once the analytics are captured, <strong>Download analytics report</strong> gives you a PDF of all three tabs' findings.</p>
+</section>
+<section class="chapter" id="s15">
+<h2><span class="num">15</span><span class="title">Tab Room Reports</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Tab Room → Reports</span><code class="chip-route">/events/versions/{version}/tab-room/reports</code></p>
+<p>Five reports, available to you or the Tab Room Manager:</p>
+<ul class="glossary"><li class="def"><dfn>Audition Scores</dfn><span class="def-body">one Voice Part's full per-judge, per-factor score table, best to worst. PDF only.</span></li><li class="def"><dfn>Combined Audition Scores (Confidential)</dfn><span class="def-body">every Voice Part in one Ensemble (or "All" for every Ensemble at once) with full candidate identity shown. PDF/CSV; the "All Ensembles" export is large enough that it's generated in the background and emailed to you rather than downloaded immediately.</span></li><li class="def"><dfn>Combined Audition Scores (Public)</dfn><span class="def-body">the same report with student/school/teacher identity stripped out, showing only candidate numbers. This is the version that gets auto-shared with teachers when "Share Results" (§6) is turned on.</span></li><li class="def"><dfn>Ensemble Participation</dfn><span class="def-body">every accepted member of one Ensemble with contact info and the optional fields this Version collects. PDF/CSV.</span></li><li class="def"><dfn>Student Seniority</dfn><span class="def-body">for each currently accepted member of one Ensemble, whether they were also accepted in that same Ensemble's prior Versions (a cross-Version look-back), grouped by graduating class year. PDF/CSV.</span></li></ul>
+</section>
+<section class="chapter" id="s16">
+<h2><span class="num">16</span><span class="title">Registration Manager reports</span></h2>
+<p class="page-chip"><span class="chip-label">Page: Reports</span><code class="chip-route">/events/versions/{version}/reports</code></p>
+<p>Nine reports, available to you or a Registration/Co-Registration Manager on this Version, plus <strong>Downloads</strong> for Event Managers only. A Registration Manager (or you) sees every county with an optional filter; a Co-Registration Manager is automatically locked to only their assigned counties, with no filter shown.</p>
+<ol><li><strong>Obligated Teachers</strong> — every teacher who's accepted this Version's Obligations. PDF.</li><li><strong>Participating Teachers</strong> — teachers with at least one Registered candidate. PDF.</li><li><strong>Participating Schools</strong> — one row per school/teacher pair with a candidate who registered, whatever the audition outcome, or with money already paid: fees due/paid/balance, a <strong>packet received</strong> checkbox, and a <strong>Payment</strong> button for manually recording a check, purchase order, cash, or other payment against one fee. If the amount equals what that teacher's students still owe for the fee, it's split across them automatically. Otherwise <strong>Allocate Payment</strong> lists the students, each filled in with what they owe: check the ones it covers and adjust amounts as needed. Anything you leave unallocated, or skip with <strong>Allocate later</strong>, waits on Payment Reconciliation. A <strong>purchase order</strong> is saved as <strong>PO on file</strong>, not as money received (see Payment Reconciliation). Checking "packet received" doesn't email anyone by itself — click <strong>Send Confirmations</strong> to batch-email every teacher whose packet is marked received but not yet confirmed. Unchecking a packet afterward does <em>not</em> un-send an already-sent confirmation.</li><li><strong>Payment Reconciliation</strong> — every payment transaction (electronic or manually recorded) for the Version, with an allocation status of fully allocated, partially allocated, or <strong>Needs Reconciliation</strong>. Totals at the top show what's due, waived, and paid, and each school has its balance; Event Managers can also open payment details and fee waivers. A manually-recorded lump-sum payment lands here unallocated until you open it and assign specific dollar amounts to specific candidates — until allocated, it doesn't count toward any candidate's balance. Choose one <strong>Fee</strong> to reconcile it alone: the balances, unallocated payments, and exports follow it, and you get a student-by-student list, plus totals by ensemble for Participation. <strong>Payments CSV</strong> (Event Managers) lists each payment with its PayPal or Square ids, to match against your account. A partial refund made at PayPal or Square appears under <strong>Refunds to record</strong>; choose the student it was for. Record each refund once: a full refund is applied automatically. <strong>Purchase Orders on File</strong> lists each PO not yet paid. A PO can be tied to its students, but it never counts as paid until you choose <strong>Mark received</strong> and enter the amount, date, and check number. Received in full, the PO becomes a completed payment. A short check pays what arrived, using the PO's student allocations in order, and the rest stays on file. While a PO is on file, its students' fee can't be paid online, teachers see "PO on file," and students simply see Paid. A PO can't be cancelled or edited yet. <strong>Teacher has collected</strong> under a school is money a teacher recorded collecting from students by check or cash. It's the teacher's own record, not money the Version received, so it's never in any total; it shows only as a hint that a payment from that teacher may be coming.</li><li><strong>Participating Candidates</strong> — the full Registered roster with an Edit modal (name, voice part, home/cell phone, emergency contact) and a Remove action that withdraws a candidate (Withdrew or Teacher Withdrawn). Event Managers also see <strong>Waive fees</strong>. Changing the voice part here follows the same rules as Voice Part Audit (§12): only parts offered for the student's grade, a question about any recordings, and no change once scores exist.</li><li><strong>Participation by County</strong> — one row per county: obligated-teacher count, participating-teacher count, candidate count, and the responsible manager's name. Counties with zero activity still show up. PDF/CSV.</li><li><strong>Candidate Counts</strong> — one row per school/teacher with a count column per voice part plus a total, and a Version-wide summary header. PDF/CSV.</li><li><strong>Adjudication Backup</strong> — real navigation and export buttons exist, but the actual content is placeholder ("no in-person audition scheduled") because room-to-candidate assignment isn't part of this system yet — don't mistake this for a bug. If you need paper score sheets as a backup, prepare your own.</li><li><strong>Registration Cards</strong> — same situation: real filters and a working print link, but placeholder PDF content for the same reason as above.</li></ol>
+<p>Participating Teachers, Participating Candidates, Participation by County, and Candidate Counts include only candidates whose status is <strong>Registered</strong>, so they empty out as cut-offs resolve candidates. Export them before you apply cut-offs if you'll need them.</p>
+<h3><span class="title">Fee waivers</span></h3>
+<p>Only an Event Manager can waive a fee; Registration Managers can see waivers but not change them. Choose <strong>Waive fees</strong> on Participating Candidates, check the fees, and give a reason, which only Event and Registration Managers see. A waived fee is $0 for that student everywhere it's charged. Uncheck it to charge the fee again. To waive fees after cut-offs or close, use <strong>Fee waivers</strong> on Payment Reconciliation.</p>
+<h3><span class="title">Downloads</span></h3>
+<p>CSV files of your Event's data: Event/Version settings, Schools, Teachers, Students, and Candidates. <strong>Ensemble Participants</strong> adds one file per Ensemble, listing its accepted candidates with school, teacher, voice part, score, and contact details, including up to three emergency contacts. Those files are built when you close the audition; choose <strong>Regenerate</strong> after a decline or a corrected detail. All of these contain personal information, so share them carefully.</p>
+</section>
+<section class="chapter" id="s17">
+<h2><span class="num">17</span><span class="title">Registration, in brief</span></h2>
+<p>You won't personally do most registration-phase work — that's the teacher's and (once StudentFolder.info is involved) the candidate's job — but it's worth knowing what they're up against, since your Requirements tab settings (§6) directly control it. A Candidate only reaches <strong>Registered</strong> once every milestone your Version requires is complete: a voice part offered for the student's grade, the fields you checked under Requirements (emergency contact with any required cell and email, birthday, height, shirt size, home address), application signatures once the Application is published, and — if remote auditions are configured — every required upload approved by the teacher, with none uploaded for a different voice part. Anything partially done sits at <strong>pending</strong>. Teachers see a checklist explaining exactly what's still missing, so "why isn't this student Registered?" should always have a visible answer on their end.</p>
+</section>
+<section class="chapter" id="s18">
+<h2><span class="num">18</span><span class="title">Common questions and gotchas</span></h2>
+<ul class="glossary"><li><strong>A teacher rejected Obligations — what happens to their students?</strong> Every Candidate they'd enrolled in an active pre-adjudication state is automatically withdrawn. If the teacher later accepts, those same candidates are automatically reinstated and re-checked against the registration checklist — you don't need to do anything manually on either side.</li><li><strong>I can't remove an invitation.</strong> Once a teacher has moved past "Invited" (they've accepted Obligations or gone further), the Invitations page blocks removal and tells you why instead of silently failing.</li><li><strong>Draft vs. Published, for Obligations and the Application.</strong> A document in Draft status is completely invisible to teachers/candidates — publishing is a distinct, explicit action, not something that happens automatically when you save.</li><li><strong>Ensemble Cut-offs won't open.</strong> You need a Cut-off Strategy chosen on the Version's Configure → General tab first — it's a required prerequisite, not optional configuration.</li><li><strong>Closing a Version via Configure vs. via Close Audition — what's the difference?</strong> Setting Status to Closed on the Configure screen's General tab changes the Version's status alone. Only the Tab Room's dedicated <strong>Close Audition</strong> page also stamps the separate flag that actually makes results visible to teachers. This split is intentional, so closing a Version for an unrelated administrative reason never silently exposes results early.</li><li><strong>Reopening after Close doesn't undo acceptances.</strong> Reopen only hides results from teachers again (for a correction window) and flips the Version back to Active — it never reverses any candidate's accept/not-accept decision. Make a correction with Ensemble Cut-offs or Add/Edit Scores, then close again. It also cancels the platform invoice if that hasn't been sent.</li><li><strong>Close Audition was refused.</strong> Some Registered candidates are still undecided. The page lists them by voice part; finalize or apply the missing cut-offs, then close again (§14).</li><li><strong>My Version won't activate.</strong> Finish the before-registration items on the Setup checklist (§4).</li><li><strong>A teacher says a student won't become Registered.</strong> Check whether the Final Teacher Changes date (or, without one, the Postmark Deadline) has passed. After it, teachers' changes can't register a candidate (§6). Registration History shows what's missing and what happened when (§12).</li><li><strong>Payment vendor credentials are per-Event, not per-Version.</strong> Every Version of the same Event shares one Square or PayPal business account. If a manual payment you recorded isn't showing up against a candidate's balance, check whether it's sitting unallocated on the Payment Reconciliation report — a lump-sum payment doesn't count toward anyone's balance until you allocate it to specific candidates. A purchase order also doesn't count until you mark it received.</li><li><strong>A teacher says they've collected a student's check, but the school still owes.</strong> Checks and cash a teacher collects from students are the teacher's records. They mark the fee Paid for the student, but the Version hasn't received anything until the teacher pays you and you record it on Participating Schools (§16).</li><li><strong>Changing a candidate's voice part in Tab Room deletes their scores.</strong> Add/Edit Scores warns you before this happens, but it's worth knowing in advance: since scores are tied to a voice part's specific rubric, a voice-part change has no scores left to keep. The candidate then appears in the new voice part's Room, and those judges need to score them.</li><li><strong>A judge can't see the Adjudicate button.</strong> They must be assigned to a Room, the Version must be Active, the Adjudication window must be open, and they can't be a currently enrolled student (§13).</li><li><strong>A Room never turns green.</strong> Everyone in its judge list must score every candidate. Look for a judge who hasn't finished, or a monitor who was listed but isn't scoring (§10).</li><li><strong>I need to replace a judge partway through.</strong> Removing the original judge deletes the scores they've saved, after a warning (§10). Add the new judge and decide what should happen to the original scores before you remove anyone.</li><li><strong>A Registration Manager can only be assigned once per Version.</strong> Assigning a second is blocked until the first is removed — this keeps the Estimate Form's mail-to fallback address unambiguous.</li></ul>
+</section>
+</article>
+</div>
+
+<footer class="colophon">
+  <div class="shell" style="display:flex; flex-wrap:wrap; gap:0.5rem 1.5rem; align-items:baseline; justify-content:space-between; width:100%;">
+    <span class="mark">TDR2027</span>
+    <span>Source of truth: <code style="font-family:var(--font-mono); background:none; border:none; padding:0;">docs/user-guides/</code> in the repository — this page mirrors it.</span>
+  </div>
+</footer>
+
+</body></html>

@@ -1,0 +1,601 @@
+<!doctype html><meta charset=utf8><title>Student Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --paper: #F5F6F3;
+    --paper-raised: #FFFFFF;
+    --paper-sunken: #EDEFEA;
+    --ink: #1E2320;
+    --ink-soft: #4B534E;
+    --ink-faint: #7A8179;
+    --line: #D8DBD3;
+    --line-strong: #BFC4BA;
+    --accent: #2255A4;
+    --accent-soft: #DCE7F7;
+    --accent-ink: #FFFFFF;
+    --shadow: 0 1px 2px rgba(30,35,32,0.04), 0 8px 24px -12px rgba(30,35,32,0.12);
+
+    --font-display: 'Fraunces', 'Iowan Old Style', 'Georgia', serif;
+    --font-body: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #14171A;
+      --paper-raised: #1A1E21;
+      --paper-sunken: #101315;
+      --ink: #E9E7DE;
+      --ink-soft: #ADB2A9;
+      --ink-faint: #7C827A;
+      --line: #2A2F31;
+      --line-strong: #383E40;
+      --accent: #7CA8E8;
+      --accent-soft: rgba(124,168,232,0.16);
+      --accent-ink: #14171A;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper: #14171A;
+    --paper-raised: #1A1E21;
+    --paper-sunken: #101315;
+    --ink: #E9E7DE;
+    --ink-soft: #ADB2A9;
+    --ink-faint: #7C827A;
+    --line: #2A2F31;
+    --line-strong: #383E40;
+    --accent: #7CA8E8;
+    --accent-soft: rgba(124,168,232,0.16);
+    --accent-ink: #14171A;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16.5px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 clamp(1.25rem, 3vw, 3rem);
+  }
+
+  /* ---------- Header ---------- */
+
+  header.masthead {
+    padding: clamp(2.5rem, 6vw, 4.5rem) 0 2.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 0.9rem;
+  }
+
+  h1.doc-title {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: clamp(2.3rem, 5vw, 3.4rem);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    margin: 0 0 0.85rem;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  p.subtitle {
+    font-size: clamp(1.02rem, 1.6vw, 1.2rem);
+    color: var(--ink-soft);
+    max-width: 46rem;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  /* ---------- Layout: sidebar + article ---------- */
+
+  .layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+    align-items: start;
+    padding-block: 2.5rem 5rem;
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc { position: static; margin-bottom: 0.5rem; }
+  }
+
+  nav.toc .toc-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.75rem;
+  }
+
+  nav.toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  nav.toc li.toc-h2 a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    padding: 0.36rem 0 0.36rem 0.9rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  nav.toc li.toc-h2 a:hover,
+  nav.toc li.toc-h2 a:focus-visible {
+    color: var(--ink);
+    border-left-color: var(--line-strong);
+  }
+
+  nav.toc .toc-num {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--accent);
+    min-width: 1.1em;
+  }
+
+  @media (max-width: 860px) {
+    nav.toc ul {
+      border-left: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.6rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+    }
+    nav.toc li.toc-h2 a {
+      padding: 0.3rem 0.6rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+    nav.toc li.toc-h2 a:hover { border-color: var(--line-strong); }
+    nav.toc .toc-num { display: none; }
+  }
+
+  /* ---------- Article ---------- */
+
+  article { min-width: 0; max-width: 68ch; }
+
+  section.chapter { margin: 0 0 3rem; }
+  section.chapter:last-child { margin-bottom: 0; }
+
+  section.chapter h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.85rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+    line-height: 1.15;
+    letter-spacing: -0.005em;
+    margin: 0 0 1.1rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1.6rem;
+    text-wrap: balance;
+    scroll-margin-top: 1.5rem;
+  }
+
+  section.chapter:first-of-type h2 { border-top: none; padding-top: 0; }
+
+  h2 .num, h3 .num {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 8px;
+    min-width: 1.9rem;
+    height: 1.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+
+  h3 { scroll-margin-top: 1.5rem; }
+
+  h3 .num.small {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 6px;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  article h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.2rem;
+    letter-spacing: -0.005em;
+    margin: 2rem 0 0.75rem;
+    color: var(--ink);
+  }
+
+  article p { margin: 0 0 1.05rem; color: var(--ink); }
+  article p.subtitle { margin: 0; }
+
+  article p.faq-q {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.04rem;
+    margin: 1.6rem 0 0.35rem;
+    color: var(--ink);
+  }
+  article p.faq-q + p { color: var(--ink-soft); }
+
+  p.page-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.3rem 0.75rem 0.3rem 0.9rem;
+    margin: -0.35rem 0 1.35rem;
+  }
+  .chip-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  code.chip-route {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+    background: none;
+    padding: 0;
+  }
+
+  article strong { color: var(--ink); font-weight: 600; }
+  article em { font-style: italic; color: var(--ink-soft); }
+  article code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  article ol, article ul { margin: 0 0 1.25rem; padding-left: 1.4rem; }
+  article ol { padding-left: 1.6rem; }
+  article li { margin: 0 0 0.5rem; }
+  article li:last-child { margin-bottom: 0; }
+
+  ul.glossary { list-style: none; padding-left: 0; margin: 0 0 1.35rem; display: flex; flex-direction: column; gap: 0.7rem; }
+  ul.glossary > li:not(.def) {
+    position: relative;
+    padding-left: 1.15rem;
+  }
+  ul.glossary > li:not(.def)::before {
+    content: '';
+    position: absolute;
+    left: 0.15rem;
+    top: 0.62em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  li.def {
+    display: grid;
+    grid-template-columns: minmax(9rem, max-content) 1fr;
+    gap: 0.2rem 1rem;
+    padding: 0.65rem 0.9rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  @media (max-width: 560px) {
+    li.def { grid-template-columns: 1fr; }
+  }
+  li.def dfn {
+    font-style: normal;
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--accent);
+    font-size: 0.98rem;
+  }
+  li.def .def-body { color: var(--ink-soft); font-size: 0.95rem; }
+
+  ul.nested { list-style: circle; margin: 0.4rem 0 0.4rem 0.2rem; padding-left: 1.3rem; }
+  ul.nested li { color: var(--ink-soft); font-style: italic; margin-bottom: 0.25rem; }
+
+  .table-wrap { overflow-x: auto; margin: 0 0 1.35rem; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  thead th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    background: var(--paper-sunken);
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--paper-sunken) 45%, transparent); }
+
+  p.page-chip { flex-wrap: wrap; }
+  code.chip-route, article code { overflow-wrap: anywhere; }
+
+  /* ---------- Footer ---------- */
+
+  footer.colophon {
+    border-top: 1px solid var(--line);
+    padding: 2.2rem 0 3rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--ink-faint);
+    font-size: 0.85rem;
+  }
+  footer.colophon .mark {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+
+  html { scroll-behavior: smooth; }
+
+  /* ---------- Print hint (screen only) ---------- */
+
+  .print-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 1.5rem 0 0;
+    padding: 0.55rem 1.05rem;
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+    box-shadow: var(--shadow);
+  }
+  .print-hint svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--accent); }
+  .print-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    background: var(--paper-sunken);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    padding: 0.05em 0.4em;
+    color: var(--ink);
+  }
+
+  @media (max-width: 860px) {
+    .print-hint { display: block; border-radius: 14px; }
+    .print-hint svg { display: inline-block; vertical-align: -2px; margin-right: 0.3rem; }
+  }
+
+  /* ---------- Print stylesheet ---------- */
+
+  @media print {
+    @page { margin: 1.5cm 1.6cm; }
+
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+      --paper: #FFFFFF;
+      --paper-raised: #FFFFFF;
+      --paper-sunken: #F2F2F0;
+      --ink: #000000;
+      --ink-soft: #333333;
+      --ink-faint: #555555;
+      --line: #BBBBBB;
+      --line-strong: #999999;
+      --accent-ink: #FFFFFF;
+    }
+
+    body { font-size: 10.5pt; line-height: 1.45; }
+
+    .print-hint, nav.toc { display: none !important; }
+
+    header.masthead { padding: 0 0 1rem; border-bottom: 2px solid var(--ink); }
+    h1.doc-title { font-size: 22pt; }
+    p.subtitle { font-size: 10.5pt; }
+
+    .layout { display: block; padding: 1rem 0 0; }
+    article { max-width: none; }
+
+    a { color: var(--ink); text-decoration: none; }
+
+    /* NOTE: deliberately no break-after/break-inside/orphans/widows hints
+       anywhere in this block. Chromium has a real print-pagination bug where
+       these properties — especially combined with a bordered box, like the
+       h2 rule this used to have — can make it miscalculate and append a run
+       of nearly-empty continuation pages at the very end of a long document;
+       observed here scaling almost exactly with chapter count (~0.6 blank
+       pages per h2) across all three guides. Natural, unhinted page breaks
+       occasionally orphan a heading or split a small box — a minor cosmetic
+       cost worth paying to avoid a print run padded with blank pages. */
+    section.chapter { margin: 0 0 1.1rem; }
+    section.chapter h2 { font-size: 15pt; border-top: none; padding-top: 0; }
+    article h3 { font-size: 12pt; margin: 1rem 0 0.4rem; }
+    h2 .num, h3 .num.small { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+    li.def { background: #FFFFFF; break-inside: avoid; }
+    ul.glossary { display: block; } ul.glossary > li { margin-bottom: 0.7rem; } section.chapter h2, article h3 { break-after: avoid; }
+    p.page-chip { background: #FFFFFF; }
+
+    thead { display: table-header-group; }
+
+    footer.colophon { margin-top: 1rem; padding: 0.8rem 0 0; font-size: 8.5pt; }
+  }
+</style>
+
+<header class="masthead">
+  <div class="shell">
+    <p class="eyebrow">StudentFolder.info Field Guide</p>
+    <h1 class="doc-title">Student Guide</h1>
+    <p class="subtitle">Joining your school, building your profile, and registering for an audition.</p>
+    <p class="print-hint">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 7V3h10v4M5 15H3.5A1.5 1.5 0 0 1 2 13.5v-4A1.5 1.5 0 0 1 3.5 8h13A1.5 1.5 0 0 1 18 9.5v4a1.5 1.5 0 0 1-1.5 1.5H15M5 12h10v5H5z"/></svg>
+      This page is formatted for printing — use your browser's own Print command (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) to print it or save it as a PDF.
+    </p>
+  </div>
+</header>
+
+<div class="shell layout">
+  <nav class="toc" aria-label="Table of contents">
+    <p class="toc-label">In this guide</p>
+    <ul>
+<li class="toc-h2"><a href="#s1">Welcome</a></li>
+<li class="toc-h2"><a href="#s2">Getting started</a></li>
+<li class="toc-h2"><a href="#s3">Walkthrough</a></li>
+<li class="toc-h2"><a href="#s4">Common questions</a></li>
+</ul>
+  </nav>
+
+  <article>
+<section class="chapter" id="s1">
+<h2><span class="title">Welcome</span></h2>
+<p>StudentFolder.info is where you manage your honors choir auditions online — from joining your school and teacher, to registering for an Event, to uploading an audition recording and paying any fees. Everything here connects back to your music teacher's own account on TheDirectorsRoom.com, so whatever you enter shows up for them too, and whatever they enter (or have already entered for you) shows up here.</p>
+<p>You'll use this same account year after year, for every Event your teacher enrolls you in — there's no need to re-enter your information each time a new audition season opens.</p>
+</section>
+<section class="chapter" id="s2">
+<h2><span class="title">Getting started</span></h2>
+<p>Go to <strong>studentfolder.info</strong> and choose <strong>Register</strong> to create your own account (or <strong>Log In</strong> if you already have one). Registration asks for your name, pronouns, a password, and — optionally — an email address and cell phone number. Your password needs at least eight characters, with upper- and lowercase letters and a number. If you don't have your own email address, you can leave it blank and the system will set one up for you automatically. You'll need that address to log in, so find it on your <strong>Profile</strong> page and write it down before you log out. Also know that without a real email address, you won't be able to use "Forgot password" to reset your own login later, and you'll need to ask your teacher to reset it for you instead.</p>
+<p>If your email address looks like a school-issued address (for example, ending in your district's domain), you may see an advisory when you try to reset your password, warning that school email systems often block password-reset emails. If that happens and you don't receive the reset email, ask your teacher — teachers can reset a student's password from their own account.</p>
+<p>If you registered with your own email address, you may be asked to verify it first: open the message we send you and select the link. Many school email systems block that message, so addresses we recognize as school-issued skip this step. If yours is asked to verify and nothing arrives, check your spam folder, select <strong>Resend verification email</strong>, or ask your teacher, who can add you to their roster in the meantime.</p>
+<p>The first time you get in, you'll land on the <strong>School</strong> page. This is a required first step — you can't reach your Events, or do much of anything else useful, until you've joined a school and at least one teacher there. After that, you'll land on your <strong>Dashboard</strong>, which lists your open Events.</p>
+<p>The sidebar takes you everywhere else. Besides the pages described below, it has <strong>Profile</strong> (your name, pronouns, email, cell phone, and photo), <strong>Password</strong>, <strong>Feedback</strong> (report a bug or suggest an improvement), <strong>User Guides</strong> (this guide), a light/dark switch, and <strong>Log out</strong>. Profile also leads to <strong>Email Preferences</strong>. The Dashboard, School, and Event pages each have a <strong>Take a tour</strong> button.</p>
+</section>
+<section class="chapter" id="s3">
+<h2><span class="title">Walkthrough</span></h2>
+<h3><span class="num small">1</span><span class="title">School — join your school and teacher(s)</span></h3>
+<p>This is the page that unlocks everything else. Here's how it works:</p>
+<ol><li>Pick your <strong>state</strong> (defaults to New Jersey) and, optionally, a <strong>zip code</strong> to narrow the search.</li><li>Start typing your <strong>school name</strong>. Matching schools appear as you type — select <strong>"This is my school."</strong></li><li>Choose your <strong>grade</strong>.</li><li>Under <strong>your teacher(s) at this school</strong>, check the <strong>subject(s)</strong> you have with each teacher you work with (e.g., Chorus, General Music). You must check at least one subject before you can continue.</li><li>Select <strong>Join School</strong>.</li></ol>
+<p>A few things to know:</p>
+<ul class="glossary"><li><strong>You can only join a school and teacher that are already in the system.</strong> There's no "my school isn't listed" option for students — if your school or teacher doesn't show up, ask your teacher to finish setting up their own account on TheDirectorsRoom.com first (schools and teachers are added on the teacher side, not the student side).</li><li>If you choose your school and no teachers appear, it usually means your teacher hasn't finished verifying their school email yet — check back later or ask them directly.</li><li><strong>If you're told someone with your name is already enrolled at this school</strong>, and that's you, log out and log back in with your original account, or ask your teacher for help. Don't join again with a second account. If it really is someone else, select <strong>That's a different person</strong>, then <strong>Join School</strong>.</li><li>You can only be actively enrolled at <strong>one school at a time</strong>. If you switch schools later, come back to this page and join the new one — your prior school is deactivated automatically.</li><li>To add another teacher later, or to correct your grade, find your school here and join it again. This adds teachers but doesn't remove any.</li><li>Joining a teacher is what makes everything else happen: the moment you're linked to a teacher, you're automatically entered as a Candidate in any active Event they're already participating in that accepts your grade. You don't need to "sign up" for those separately — they'll simply appear on your <strong>My Events</strong> page.</li></ul>
+<h3><span class="num small">2</span><span class="title">Student Details — your profile</span></h3>
+<p>Found under <strong>Student Details</strong> in the sidebar. This page covers:</p>
+<ul class="glossary"><li><strong>Preferred voice part</strong> (e.g., Soprano, Alto, Tenor, Bass)</li><li class="def"><dfn>Shirt size</dfn><span class="def-body">this field is required; you can't save this page without picking one</span></li><li><strong>Birthday</strong></li><li><strong>Height</strong>, chosen from a dropdown (shown in inches with the feet/inches equivalent, e.g., "74 (6'2")")</li><li class="def"><dfn>Home address</dfn><span class="def-body">street address, city, state, and zip. Fill in all four or leave them all blank; if any are missing, you'll be asked to complete them before the page saves.</span></li></ul>
+<p>Your grade is shown at the top of this page for reference, but it's set when you join your school, not edited here.</p>
+<p>Select <strong>Save</strong> when you're done. You can come back and update these details any time.</p>
+<h3><span class="num small">3</span><span class="title">Emergency Contacts</span></h3>
+<p>Found under <strong>Emergency Contacts</strong> in the sidebar. Add one or more people your teacher/school can reach in an emergency:</p>
+<ul class="glossary"><li>Select <strong>Add</strong> to open the form.</li><li>Fill in <strong>name</strong> and <strong>relationship</strong>, then add every way to reach them that you can: cell, work, or home phone, and email. Some Events require a cell phone, an email, or both, so it's best to include them.</li><li>Use <strong>Edit</strong> or <strong>Remove</strong> on any existing contact card to update or delete it.</li></ul>
+<p>You can have as many emergency contacts as you need — most Events only require at least one to be on file.</p>
+<h3><span class="num small">4</span><span class="title">My Events</span></h3>
+<p>Found under <strong>My Events</strong> in the sidebar (this page — and the individual Event pages under it — only becomes available once you've joined a school and teacher). This is a simple list of the open Events you've been entered into. An Event leaves the list once its organizer closes it, unless you were accepted and it charges a Participation fee. Each row shows:</p>
+<ul class="glossary"><li>The <strong>Event Version</strong> name and its parent Event</li><li>The <strong>registration period</strong> — when it opens, when it closes, or "Registration closed"</li><li>Your current <strong>status</strong> — Eligible, Pending, Registered, Withdrew, or others as your candidacy moves forward</li></ul>
+<p>Select any row's <strong>View</strong> button to go to that Event's detail page.</p>
+<p>If the list is empty, it means your teacher hasn't yet been invited to (or hasn't opened) an Event you're eligible for — nothing to do here until that changes.</p>
+<h3><span class="num small">5</span><span class="title">Event / Candidate page</span></h3>
+<p>This is where the real work of registering happens — one page per Event Version you're a Candidate for. It's the most detailed page in the app, and it has its own in-app guided tour: select <strong>Take a tour</strong> at the top of the page anytime.</p>
+<p><strong>Student Registration Period</strong>: the dates under the Event's name. You can make changes only during this period, so finish everything — including recordings — before it ends.</p>
+<p><strong>Candidate Requirements</strong> (top card): a checklist of the basic information this specific Event needs from you before you can be registered — things like Birthday, Shirt Size, Height, Home Address, and Emergency Contact, depending on what this Event requires. Green means done and red means not done yet. Each one is a link straight to the Student Details or Emergency Contacts page where you can complete it.</p>
+<p><strong>Registration</strong>: shows your <strong>voice part</strong> and <strong>program name</strong> (how your name appears in printed programs) for this specific Event, plus your teacher's name. Your program name is required for registration. Select the pencil icon next to either field to edit it. Your voice part is limited to the ones this Event offers to your grade, and your preferred voice part (from Student Details) is preselected automatically when it's one of the options. If you've already uploaded recordings, changing your voice part means replacing each one with a recording of the new part. Once your teacher has approved a recording, only your teacher can change your voice part. A <strong>Withdraw from this Event</strong> button is also here if you need to drop out — this takes effect immediately, you can't undo it yourself, and your teacher will be able to see that you've withdrawn.</p>
+<p><strong>Application</strong>: appears once this Event has published an application. Select <strong>View</strong> to read it. <strong>Download PDF</strong> gives you a copy, but doesn't replace signing electronically. If this Event uses electronic signatures ("EApplication"), you'll see two checkboxes inside the View window:</p>
+<ul class="glossary"><li><strong>"I have signed"</strong></li><li><strong>"My parent/guardian has reviewed and approved"</strong></li></ul>
+<p>Because there's no separate parent account in StudentFolder.info yet, you check both boxes yourself — the second one is you confirming, on your parent or guardian's behalf, that they've reviewed and approved it. If instead this Event uses a paper/PDF-only application, there's no self-signing step for you at all; your teacher certifies the paper copy once it's returned to them, and you'll simply see a "Certified" / "Not Certified" badge here.</p>
+<p>The Application section is locked (View disabled, checkboxes unavailable) until every Candidate Requirement above is met — finish those first.</p>
+<p><strong>Recordings</strong>: appears only for Events that use remote (recorded) auditions. Before your first upload, you may be asked to confirm your voice part: select <strong>Yes</strong> if it's right, or <strong>Change voice part</strong> if it isn't. Then, for each required recording slot:</p>
+<ul class="glossary"><li><strong>Upload</strong> a file if nothing's there yet (audio: mp3/wav/m4a, or video: mp4/mov, depending on what this Event asks for; up to 50MB). Each time, check the box confirming that the recording is your voice part.</li><li>While a recording is <strong>Pending Review</strong>, you can <strong>Replace</strong> it or <strong>Delete</strong> it — deleting doesn't require you to have a replacement ready.</li><li>A red <strong>Recorded as</strong> badge means the recording was uploaded for a different voice part than the one you have now. Replace it with a recording of your current part. You can't be registered while it's there.</li><li>Once your teacher <strong>Approves</strong> a recording, it locks — you can only listen to it, not delete or replace it. If it needs to change after approval, you'll need to ask your teacher.</li><li>If your teacher <strong>rejects</strong> a recording, it's deleted and that slot goes back to <strong>Not Uploaded</strong>, so you can upload a new one.</li></ul>
+<p><strong>Pitch Files</strong>: select the <strong>Pitch Files</strong> button near the top of the page to open reference audio/PDFs for your own voice part (plus anything marked for all voice parts). If you haven't confirmed your voice part yet, you may be asked to do that first. Select <strong>Listen</strong> to open the audio player, or <strong>Read</strong> for a file named "pdf"; videos play as audio only. This is reference material only, and isn't part of any checklist. It's available from the start of the registration period until the Event's final deadline for teacher changes, which can be later than your own; outside those dates, the button shows a message instead. If nothing shows up, either no files have been added yet for your voice part, or your teacher has chosen not to share pitch files with candidates for this Event.</p>
+<p><strong>Payment</strong>: if this Event takes electronic payment from students, and your specific teacher has opted in to it, you'll see <strong>Pay Registration Fee</strong> here while that fee is due. You can pay it from the start of the registration period until the final deadline for teacher changes or the start of adjudication, whichever comes first. If you're accepted into an ensemble that charges a Participation fee, the Event stays on <strong>My Events</strong> after results are released, and its Payment card shows your ensemble, what's due, and <strong>Pay Participation Fee</strong> while online payment is open. If your teacher hasn't turned on student e-payment, the card asks you to pay through your teacher. Your payment history is listed below, read-only. You may also see:</p>
+<ul class="glossary"><li class="def"><dfn>Payment being confirmed</dfn><span class="def-body">we're waiting for the payment service to confirm a payment you started, usually for a couple of minutes. Don't pay again. If you closed the payment page without paying, the button comes back after a while and you can try again.</span></li><li class="def"><dfn>Waived</dfn><span class="def-body">the Event has waived that fee for you, so there's nothing to pay.</span></li><li class="def"><dfn>Overpaid</dfn><span class="def-body">more has been paid than you owe. Ask your teacher about it.</span></li></ul>
+<p>If you don't see a Pay button at all, see Common questions.</p>
+<p><strong>Three things can pause your ability to make changes on this page</strong>, shown as a banner at the top:</p>
+<ul class="glossary"><li class="def"><dfn>Registration period</dfn><span class="def-body">before it opens and after it closes, the page is read-only. The banner gives the date and time.</span></li><li class="def"><dfn>Status lock</dfn><span class="def-body">once you're no longer in an active-registration status (for example, if you've withdrawn, been adjudicated, or the audition process has moved past registration for you), your voice part, program name, application signatures, recordings, and Withdraw button all become read-only. This is expected — those actions stop making sense once your candidacy has moved on.</span></li><li class="def"><dfn>Obligations pause</dfn><span class="def-body">if your teacher hasn't yet reviewed and accepted this Event's requirements with the Event organizer, registration is temporarily paused for every one of their students, including you. There's nothing to do on your end here — it resolves once your teacher takes action, and the banner disappears automatically once it does.</span></li></ul>
+</section>
+<section class="chapter" id="s4">
+<h2><span class="title">Common questions</span></h2>
+<p><strong>My school isn't listed when I search — what do I do?</strong> Students can only join a school and teacher that are already set up in the system. Ask your teacher to complete their own registration on TheDirectorsRoom.com first (only teachers can add a new school).</p>
+<p><strong>I picked my school but no teachers show up to select — why?</strong> That teacher hasn't finished verifying their school email yet. Check back later, or ask them directly to complete setup.</p>
+<p><strong>Why can't I edit my voice part, sign my application, or change a recording anymore?</strong> Look at the banner at the top of the page. If there's no banner, your teacher has probably approved a recording: that locks the recording, and only your teacher can change your voice part from then on. If there is one, most often the student registration period hasn't opened yet or has closed. It can also be that you've withdrawn or moved past registration, or that your teacher hasn't accepted the Event's requirements yet. If something needs to change after your registration period closes, ask your teacher right away; they may have a little more time than you do.</p>
+<p><strong>I've finished everything, but I'm still "Pending" — why?</strong> Check your recordings for a red <strong>Recorded as</strong> badge, which means that one is for a different voice part and needs to be replaced. Otherwise, your teacher may still need to approve your recordings, certify your paper application, or refresh your status, so check with them. It can also be that the final deadline for registering has passed, or that your school has reached this Event's limit on how many students may audition.</p>
+<p><strong>There's no parent account — how does my parent actually sign the application?</strong> There isn't a separate parent login. On an Event that uses electronic signatures, you check both boxes yourself — one for your own signature, and one confirming your parent/guardian has reviewed and approved it on your behalf.</p>
+<p><strong>I don't see a Pay button for a fee I know is due — why?</strong> Electronic payment only appears when both (a) the Event has turned it on for students, and (b) your specific teacher has opted in to it. If either isn't true, that fee is likely being handled by your school instead — check with your teacher. The button also goes away once the fee is paid or waived, while a payment is being confirmed, and outside the dates when students can pay.</p>
+<p><strong>I withdrew from an Event by mistake — can I undo it?</strong> Not from your own account — withdrawing is immediate and self-service, but there's no self-service "undo." Tell your teacher as soon as you can. They can't reverse a withdrawal you made yourself, but they can contact the Event's organizer for you.</p>
+<p><strong>My recording disappeared — why?</strong> Your teacher may have rejected it, or may have changed your voice part and removed your recordings, which deletes them all. Upload a new recording of your current voice part. If you can't, ask your teacher.</p>
+<p><strong>My recording upload got flagged — what does that mean?</strong> A flag just means the system noticed something about the file (for example, the file name mentions a different recording, or it's unusually short or long) and is asking your teacher to take a second look — it isn't a rejection, and you don't need to do anything unless your teacher asks you to re-upload.</p>
+</section>
+</article>
+</div>
+
+<footer class="colophon">
+  <div class="shell" style="display:flex; flex-wrap:wrap; gap:0.5rem 1.5rem; align-items:baseline; justify-content:space-between; width:100%;">
+    <span class="mark">TDR2027</span>
+    <span>Source of truth: <code style="font-family:var(--font-mono); background:none; border:none; padding:0;">docs/user-guides/</code> in the repository — this page mirrors it.</span>
+  </div>
+</footer>
