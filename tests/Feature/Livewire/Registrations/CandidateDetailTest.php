@@ -29,6 +29,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Recording;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionApplication;
@@ -1502,7 +1503,8 @@ test('the Payment card is always visible, but Pay Registration Fee is absent wit
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
         ->assertSee('Payment')
-        ->assertSee('Record Payment')
+        ->assertSee('Record Check / Cash')
+        ->assertDontSee('Pay the event online, or record a check or cash payment a student gave you.')
         ->assertDontSee('Pay Registration Fee')
         ->assertDontSee('Pay Participation Fee');
 });
@@ -1538,7 +1540,8 @@ test('Pay Registration Fee is visible only when epayment_teacher is on and the E
     // starts from a fresh model instance.
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version->fresh(), 'candidate' => $candidate])
-        ->assertSee('Pay Registration Fee');
+        ->assertSee('Pay Registration Fee')
+        ->assertSee('Pay the event online, or record a check or cash payment a student gave you.');
 });
 
 test('Pay Registration Fee is suppressed once the registration fee is fully paid or overpaid', function () {
@@ -1634,7 +1637,8 @@ test('Pay Participation Fee is visible only once the Version is closed and the c
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
         ->assertDontSee('Pay Registration Fee')
-        ->assertSee('Pay Participation Fee');
+        ->assertSee('Pay Participation Fee')
+        ->assertSee('Pay the event online, or record a check or cash payment a student gave you.');
 });
 
 test('Pay Participation Fee and Pay Housing Fee are both visible at once once the Version is closed — not mutually exclusive like registration', function () {
@@ -1813,7 +1817,7 @@ test('payNow aborts with 422 when the candidate is not Accepted for a housing fe
         ->assertStatus(422);
 });
 
-test('savePayment records a manual payment_transactions row, auto-allocated 100% to the candidate', function () {
+test('savePayment records the teacher\'s own collection, not a payment to the event', function () {
     $teacher = makeCandidateDetailTeacher();
     $version = Version::factory()->create();
 
@@ -1831,22 +1835,18 @@ test('savePayment records a manual payment_transactions row, auto-allocated 100%
         ->call('savePayment')
         ->assertHasNoErrors();
 
-    $transaction = PaymentTransaction::where('version_id', $version->id)->first();
+    expect(PaymentTransaction::count())->toBe(0);
+    expect(PaymentAllocation::count())->toBe(0);
 
-    expect($transaction)->not->toBeNull();
-    expect($transaction->amount)->toBe(12550);
-    expect($transaction->getRawOriginal('source'))->toBe('manual');
-    expect($transaction->getRawOriginal('status'))->toBe('completed');
-    expect($transaction->getRawOriginal('payment_type'))->toBe('check');
-    expect($transaction->getRawOriginal('fee_type'))->toBe('registration');
-    expect($transaction->reference_number)->toBe('CONF-123');
-    expect($transaction->comments)->toBe('Paid at registration desk');
-    expect($transaction->payer_teacher_id)->toBe($teacher->id);
-
-    $allocation = PaymentAllocation::where('payment_transaction_id', $transaction->id)->first();
-    expect($allocation)->not->toBeNull();
-    expect($allocation->candidate_id)->toBe($candidate->id);
-    expect($allocation->amount)->toBe(12550);
+    $collection = TeacherFeeCollection::sole();
+    expect($collection->candidate_id)->toBe($candidate->id);
+    expect($collection->teacher_id)->toBe($teacher->id);
+    expect($collection->amount)->toBe(12550);
+    expect($collection->getRawOriginal('payment_type'))->toBe('check');
+    expect($collection->getRawOriginal('fee_type'))->toBe('registration');
+    expect($collection->reference_number)->toBe('CONF-123');
+    expect($collection->comments)->toBe('Paid at registration desk');
+    expect($collection->recorded_by_user_id)->toBe($teacher->user->id);
 });
 
 test('savePayment stores a refund as a negative amount', function () {
@@ -1865,12 +1865,49 @@ test('savePayment stores a refund as a negative amount', function () {
         ->call('savePayment')
         ->assertHasNoErrors();
 
-    $transaction = PaymentTransaction::where('version_id', $version->id)->first();
-    expect($transaction->amount)->toBe(-5000);
-    expect($transaction->getRawOriginal('payment_type'))->toBe('refund');
+    $collection = TeacherFeeCollection::sole();
+    expect($collection->amount)->toBe(-5000);
+    expect($collection->getRawOriginal('payment_type'))->toBe('refund');
+    expect(PaymentTransaction::count())->toBe(0);
+});
 
-    $allocation = PaymentAllocation::where('payment_transaction_id', $transaction->id)->first();
-    expect($allocation->amount)->toBe(-5000);
+test('savePayment no longer offers a purchase order, since that is not student money', function () {
+    $teacher = makeCandidateDetailTeacher();
+    $version = Version::factory()->create();
+
+    actingAs($teacher->user);
+    $candidate = Candidate::factory()->create(['version_id' => $version->id, 'teacher_id' => $teacher->id]);
+
+    Livewire::actingAs($teacher->user)
+        ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
+        ->call('recordPayment')
+        ->set('payment_type', 'purchase_order')
+        ->set('payment_amount', '10')
+        ->set('payment_paid_at', now()->format('Y-m-d'))
+        ->call('savePayment')
+        ->assertHasErrors(['payment_type']);
+});
+
+test('the payment panel lists collections separately from payments to the event', function () {
+    $teacher = makeCandidateDetailTeacher();
+    $version = Version::factory()->create();
+
+    actingAs($teacher->user);
+    $candidate = Candidate::factory()->create(['version_id' => $version->id, 'teacher_id' => $teacher->id]);
+    TeacherFeeCollection::factory()->create([
+        'candidate_id' => $candidate->id,
+        'teacher_id' => $teacher->id,
+        'amount' => 4200,
+        'reference_number' => 'CHK-42',
+    ]);
+
+    Livewire::actingAs($teacher->user)
+        ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
+        ->assertSee('Paid to the Event')
+        ->assertSee('No payments to the event yet.')
+        ->assertSee('Collected by You')
+        ->assertSee('$42.00')
+        ->assertSee('CHK-42');
 });
 
 test('savePayment requires a valid payment type, a positive amount, and a valid date', function () {

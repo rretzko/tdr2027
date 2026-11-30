@@ -12,6 +12,7 @@ use App\Enums\VersionDateType;
 use App\Enums\VersionInvitationStatus;
 use App\Models\Candidate;
 use App\Models\PaymentAllocation;
+use App\Models\TeacherFeeCollection;
 use App\Models\VersionDate;
 use App\Models\VersionInvitation;
 use App\Support\DirectorWeeklyUpdate;
@@ -108,6 +109,13 @@ class DirectorWeeklyUpdateService
                 ->where('fee_type', FeeType::Registration->value))
             ->sum('amount');
 
+        $collectedCents = (int) TeacherFeeCollection::whereIn(
+            'candidate_id',
+            $this->coTeacherAccess->candidateQuery($teacher)->where('version_id', $version->id)->select('id'),
+        )
+            ->where('fee_type', FeeType::Registration->value)
+            ->sum('amount');
+
         return new DirectorWeeklyUpdate(
             version: $version,
             invitationStatus: VersionInvitationStatus::from($invitation->getRawOriginal('status')),
@@ -124,6 +132,7 @@ class DirectorWeeklyUpdateService
             registeredRoster: $registeredRoster,
             // feeWaivers already eager-loaded by sumFeeCents() above.
             registrationWaivedStudents: $registered->filter(fn (Candidate $c): bool => $c->hasFeeWaived(FeeType::Registration))->count(),
+            collectedCents: $collectedCents,
         );
     }
 }

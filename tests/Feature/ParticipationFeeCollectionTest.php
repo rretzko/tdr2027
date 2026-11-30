@@ -28,6 +28,7 @@ use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use App\Models\VersionDate;
 use App\Models\VersionEpaymentConfig;
@@ -325,7 +326,7 @@ test('the teacher exports carry participation payments', function () {
     get(route('registrations.participation-fees-export', ['version' => $s->version, 'format' => 'pdf']))->assertOk();
 });
 
-test('a manual payment is recorded against the chosen fee, defaulting to participation after close', function () {
+test('a teacher-recorded check is a collection for the chosen fee, defaulting to participation after close', function () {
     $s = new ParticipationScenario;
     $candidate = $s->accepted();
 
@@ -338,7 +339,12 @@ test('a manual payment is recorded against the chosen fee, defaulting to partici
         ->call('savePayment')
         ->assertHasNoErrors();
 
-    expect(app(CandidateFeeLedger::class)->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(0);
+    $ledger = app(CandidateFeeLedger::class);
+    expect(TeacherFeeCollection::sole()->fee_type)->toBe(FeeType::Participation)
+        ->and(PaymentTransaction::count())->toBe(0)
+        // Still owed to the event, but not by the student.
+        ->and($ledger->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(3000)
+        ->and($ledger->studentBalanceCents($s->version, $candidate, FeeType::Participation))->toBe(0);
 
     Livewire::actingAs(makeFounder())
         ->test(ParticipatingSchools::class, ['version' => $s->version])
@@ -540,4 +546,138 @@ test('the teacher Dashboard and Registrations show participation fees due until 
     foreach (['dashboard', 'registrations.index'] as $route) {
         get(route($route))->assertOk()->assertDontSee('Participation fees due');
     }
+});
+
+test('a teacher collection never counts as money the Version received', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+
+    $row = PaymentReconciliation::baseRows($s->version, null, FeeType::Participation)->first();
+    expect($row)->toMatchArray(['dueCents' => 3000, 'paidCents' => 0, 'balanceCents' => 3000, 'collectedCents' => 3000]);
+
+    $feeRow = app(FeeReconciliationService::class)->rowsForVersion($s->version, null, FeeType::Participation)->first();
+    expect($feeRow)->toMatchArray(['paidCents' => 0, 'balanceCents' => 3000, 'collectedCents' => 3000]);
+
+    Livewire::actingAs(makeFounder())
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->set('fee', 'participation')
+        ->assertSee('Teacher has collected $30.00 from students (not yet received)');
+});
+
+test('a teacher can still pay the event for a student whose check they collected', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->assertSee('Collected by you')
+        ->call('selectAllUnpaid')
+        ->assertSet('selectedCandidateIds', [(string) $candidate->id])
+        ->call('payParticipation')
+        ->assertRedirect('https://pay.example');
+
+    expect($s->checkouts->all())->toBe([['ids' => [$candidate->id], 'fee' => FeeType::Participation]]);
+});
+
+test('a collected check is not counted twice once the teacher pays the event for it', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+    $forwarded = $s->pay($candidate, FeeType::Participation, 3000);
+    $forwarded->update(['source' => PaymentSource::TeacherEpayment, 'payer_teacher_id' => $s->teacher->id]);
+
+    $ledger = app(CandidateFeeLedger::class);
+    expect($ledger->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(0)
+        ->and($ledger->studentPaidCents($candidate, FeeType::Participation))->toBe(3000)
+        ->and($ledger->studentBalanceCents($s->version, $candidate, FeeType::Participation))->toBe(0);
+
+    Livewire::actingAs($candidate->student->user)
+        ->test(SfdiShow::class, ['candidate' => $candidate])
+        ->assertSee('Paid $30.00')
+        ->assertSee('Paid in full');
+});
+
+test('a student who paid part online and part to their teacher owes nothing', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    $s->pay($candidate, FeeType::Participation, 1500);
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id, 'amount' => 1500]);
+
+    $ledger = app(CandidateFeeLedger::class);
+    expect($ledger->studentBalanceCents($s->version, $candidate, FeeType::Participation))->toBe(0)
+        ->and($ledger->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(1500);
+});
+
+test('a student who paid their teacher sees Paid and is not offered Pay Now', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id, 'reference_number' => 'CHK-77']);
+
+    Livewire::actingAs($candidate->student->user)
+        ->test(SfdiShow::class, ['candidate' => $candidate])
+        ->assertSee('Paid in full')
+        ->assertDontSee('CHK-77')
+        ->assertDontSee($s->teacher->user->name.' collected')
+        ->call('payNow', 'participation')
+        ->assertNoRedirect();
+
+    expect($s->checkouts)->toHaveCount(0);
+});
+
+test('a refund the teacher gives back nets against what they collected, not the event balance', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(CandidateDetail::class, ['version' => $s->version, 'candidate' => $candidate])
+        ->call('recordPayment')
+        ->set('payment_type', 'refund')
+        ->set('payment_amount', '30')
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    $ledger = app(CandidateFeeLedger::class);
+    expect($ledger->collectedCents($candidate, FeeType::Participation))->toBe(0)
+        ->and($ledger->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(3000)
+        ->and(PaymentTransaction::count())->toBe(0);
+});
+
+test('a teacher removes their own collection but not a co-teacher\'s', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    $mine = TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+    $theirs = TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id]);
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(CandidateDetail::class, ['version' => $s->version, 'candidate' => $candidate])
+        ->call('deleteCollection', $mine->id)
+        ->call('deleteCollection', $theirs->id);
+
+    expect(TeacherFeeCollection::pluck('id')->all())->toBe([$theirs->id]);
+});
+
+test('teacher-recorded manual payments from before collections still count as Version money', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    $legacy = $s->pay($candidate, FeeType::Participation, 3000);
+    $legacy->update(['source' => PaymentSource::Manual, 'vendor' => null, 'payment_type' => PaymentType::Check, 'payer_teacher_id' => $s->teacher->id]);
+
+    expect(app(CandidateFeeLedger::class)->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(0)
+        ->and(PaymentReconciliation::baseRows($s->version, null, FeeType::Participation)->first())->toMatchArray(['paidCents' => 3000, 'collectedCents' => 0]);
+});
+
+test('the teacher exports carry collected amounts', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $s->teacher->id]);
+    $s->teacher->schools()->attach($s->school->id, ['is_active' => true, 'verified_at' => now()]);
+    actingAs($s->teacher->user);
+
+    $csv = get(route('registrations.participation-fees-export', ['version' => $s->version, 'format' => 'csv']))->assertOk()->streamedContent();
+    expect($csv)->toContain('Collected by Teacher')->toContain(',30.00');
+
+    get(route('registrations.participation-fees-export', ['version' => $s->version, 'format' => 'pdf']))->assertOk();
 });

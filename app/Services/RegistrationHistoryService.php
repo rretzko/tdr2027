@@ -20,6 +20,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Pivots\SchoolTeacher;
 use App\Models\Pivots\StudentTeacher;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionInvitation;
@@ -29,6 +30,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -114,6 +116,7 @@ class RegistrationHistoryService
         $user = $candidate->student->user;
         $entries = $this->candidateEntries($candidates, $version, named: false)
             ->concat($this->paymentEntries($this->candidatePayments($candidate), [$candidate->id => $candidate], false))
+            ->concat($this->collectionEntries($candidates, named: false))
             ->concat($this->loginEntries($user, $version))
             ->concat($this->deadlineEntries($version));
 
@@ -156,6 +159,7 @@ class RegistrationHistoryService
                 $candidates->keyBy('id')->all(),
                 true,
             ))
+            ->concat($this->collectionEntries($candidates, named: true))
             ->concat($this->invitationEntries($version, $teacher))
             ->concat($this->schoolEntries($teacher, $countyIds))
             ->concat($this->loginEntries($user, $version))
@@ -477,6 +481,50 @@ class RegistrationHistoryService
         }
 
         return $entries;
+    }
+
+    /**
+     * A teacher's own record of money students handed them (or they handed
+     * back). Not a payment to the event, and worded so it never reads as one
+     * (docs/plans/teacher-fee-collections.md).
+     *
+     * @param  EloquentCollection<int, Candidate>  $candidates
+     * @return Collection<int, HistoryEntry>
+     */
+    private function collectionEntries(EloquentCollection $candidates, bool $named): Collection
+    {
+        $byId = $candidates->keyBy('id');
+
+        return TeacherFeeCollection::query()
+            ->whereIn('candidate_id', $candidates->modelKeys())
+            ->with('recordedBy')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (TeacherFeeCollection $collection): bool => $collection->created_at !== null)
+            ->map(function (TeacherFeeCollection $collection) use ($byId, $named): HistoryEntry {
+                $refund = $collection->amount < 0;
+                // getRawOriginal(): Larastan can't infer the enum/date casts.
+                $fee = FeeType::from((string) $collection->getRawOriginal('fee_type'))->label();
+                $amount = $this->money(abs($collection->amount));
+                $type = mb_strtolower(PaymentType::from((string) $collection->getRawOriginal('payment_type'))->label());
+                // paid_at is a date with no time: never time-zone shift it.
+                $dated = ', dated '.Carbon::parse((string) $collection->getRawOriginal('paid_at'))->format('M j, Y');
+                $text = $refund
+                    ? "Teacher recorded a refund given back to the student: {$fee}, {$amount}{$dated} (not an event refund)"
+                    : "Teacher recorded collecting from the student: {$fee}, {$amount} {$type}{$dated} (not yet paid to the event)";
+
+                /** @var CarbonInterface $createdAt */
+                $createdAt = $collection->created_at;
+
+                return new HistoryEntry(
+                    $createdAt,
+                    $text,
+                    $collection->recordedBy !== null ? $this->name($collection->recordedBy) : null,
+                    $named ? $this->studentLabel($byId[$collection->candidate_id]) : null,
+                );
+            })
+            ->values()
+            ->toBase();
     }
 
     /**

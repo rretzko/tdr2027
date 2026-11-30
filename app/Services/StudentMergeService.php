@@ -180,10 +180,16 @@ class StudentMergeService
         // candidates — unique on (version_id, student_id). Where both have one,
         // the winner's survives and the loser's payment allocations move onto
         // it; conflicts() has already ruled out anything else worth keeping.
-        $allocationsMoved = $discarded = $waiversMoved = 0;
+        $allocationsMoved = $discarded = $waiversMoved = $collectionsMoved = 0;
 
         foreach ($this->sharedVersionCandidates($winner, $loser) as $pair) {
             $allocationsMoved += DB::table('payment_allocations')
+                ->where('candidate_id', $pair->loser_candidate_id)
+                ->update(['candidate_id' => $pair->winner_candidate_id, 'updated_at' => now()]);
+
+            // teacher_fee_collections: cascade-deleted with the loser's
+            // Candidate below, so they move whole, like allocations.
+            $collectionsMoved += DB::table('teacher_fee_collections')
                 ->where('candidate_id', $pair->loser_candidate_id)
                 ->update(['candidate_id' => $pair->winner_candidate_id, 'updated_at' => now()]);
 
@@ -210,6 +216,7 @@ class StudentMergeService
         $log[] = ['candidates discarded (winner has one in that Version)', (string) $discarded];
         $log[] = ['payment_allocations moved to winner candidate', (string) $allocationsMoved];
         $log[] = ['candidate_fee_waivers moved to winner candidate', (string) $waiversMoved];
+        $log[] = ['teacher_fee_collections moved to winner candidate', (string) $collectionsMoved];
 
         // scores — denormalised student_id alongside candidate_id; cascades on student delete
         $count = DB::table('scores')->where('student_id', $loser->id)->update(['student_id' => $winner->id]);

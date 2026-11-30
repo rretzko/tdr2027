@@ -16,6 +16,7 @@ use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use App\Services\CandidateFeeCalculator;
 use App\Services\CandidateFeeLedger;
@@ -457,6 +458,15 @@ class PaymentReconciliation extends Component
             ->groupBy('candidate_id')
             ->map(fn (Collection $g): int => (int) $g->sum('amount'));
 
+        // A hint only: what teachers recorded collecting from students
+        // (TeacherFeeCollection). Not money the Version received, so it is
+        // never part of paid or balance (docs/plans/teacher-fee-collections.md).
+        $collectedByCandidateId = TeacherFeeCollection::whereIn('candidate_id', $feeEligibleCandidates->pluck('id'))
+            ->when($feeType !== null, fn ($q) => $q->where('fee_type', $feeType->value))
+            ->get()
+            ->groupBy('candidate_id')
+            ->map(fn (Collection $g): int => (int) $g->sum('amount'));
+
         // Only registered (or cut-off-resolved) candidates owe anything — an
         // Eligible/Pending one hasn't registered yet. Paid still sums every
         // non-withdrawn candidate, so money paid ahead for one isn't hidden.
@@ -468,7 +478,7 @@ class PaymentReconciliation extends Component
 
         return $feeEligibleCandidates
             ->groupBy('school_id')
-            ->map(function (Collection $group) use ($dueForCandidate, $waivedForCandidate, $paidByCandidateId, $owes): array {
+            ->map(function (Collection $group) use ($dueForCandidate, $waivedForCandidate, $paidByCandidateId, $collectedByCandidateId, $owes): array {
                 $first = $group->first();
                 $owing = $group->filter($owes);
                 $dueCents = $owing->sum($dueForCandidate);
@@ -491,6 +501,7 @@ class PaymentReconciliation extends Component
                     'waivedCount' => $waivedCount,
                     'paidCents' => $paidCents,
                     'balanceCents' => $dueCents - $paidCents,
+                    'collectedCents' => (int) $group->sum(fn (Candidate $c): int => $collectedByCandidateId->get($c->id, 0)),
                 ];
             })
             // A school with only not-yet-registered candidates is shown only

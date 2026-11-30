@@ -405,8 +405,10 @@
                                     @endif
                                 </div>
                                 @php $paidCents = $paidByCandidateId->get($candidate->id, 0); @endphp
+                                @php $collectedCents = $collectedByCandidateId->get($candidate->id, 0); @endphp
                                 <span id="{{ $loop->first ? 'tour-row-paid-mobile' : '' }}" class="text-sm text-zinc-500">
                                     Paid: {{ $paidCents < 0 ? '-' : '' }}${{ number_format(abs($paidCents) / 100, 2) }}
+                                    &middot; Collected: {{ $collectedCents < 0 ? '-' : '' }}${{ number_format(abs($collectedCents) / 100, 2) }}
                                 </span>
                             </div>
                         </div>
@@ -475,6 +477,7 @@
                     <flux:table.column>Checklist</flux:table.column>
                     <flux:table.column>Status</flux:table.column>
                     <flux:table.column>Paid</flux:table.column>
+                    <flux:table.column>Collected</flux:table.column>
                     <flux:table.column></flux:table.column>
                 </flux:table.columns>
 
@@ -550,6 +553,10 @@
                             <flux:table.cell id="{{ $loop->first ? 'tour-row-paid' : '' }}">
                                 @php $paidCents = $paidByCandidateId->get($candidate->id, 0); @endphp
                                 {{ $paidCents < 0 ? '-' : '' }}${{ number_format(abs($paidCents) / 100, 2) }}
+                            </flux:table.cell>
+                            <flux:table.cell id="{{ $loop->first ? 'tour-row-collected' : '' }}">
+                                @php $collectedCents = $collectedByCandidateId->get($candidate->id, 0); @endphp
+                                {{ $collectedCents < 0 ? '-' : '' }}${{ number_format(abs($collectedCents) / 100, 2) }}
                             </flux:table.cell>
                             <flux:table.cell>
                                 <div class="flex justify-end gap-2">
@@ -773,7 +780,7 @@
                     { ids: ['tour-filters'], title: 'Filters', body: 'Narrow the roster down to one voice part or one status at a time.' },
                     { ids: ['tour-row-checklist', 'tour-row-checklist-mobile'], title: 'Checklist', body: 'See the status of registration requirements — birthday, emergency contact, application, and so on. Green means done, amber means partial, red means not started.' },
                     { ids: ['tour-row-status', 'tour-row-status-mobile'], title: 'Status', body: 'Where the candidate sits in the registration lifecycle: Eligible, Pending, Registered, or Withdrawn.' },
-                    { ids: ['tour-row-paid', 'tour-row-paid-mobile'], title: 'Paid', body: 'How much has actually been allocated to this candidate so far, net of any refunds.' },
+                    { ids: ['tour-row-paid', 'tour-row-paid-mobile'], title: 'Paid', body: 'How much the event has received for this candidate so far, net of any refunds. Collected is your own record of checks or cash the student gave you, which the event hasn\'t received yet.' },
                     { ids: ['tour-row-manage', 'tour-row-manage-mobile'], title: 'Manage', body: "Open this candidate's full record to edit details, review their application, or record a payment." },
                     { ids: ['tour-row-refresh', 'tour-row-refresh-mobile'], title: 'Refresh', body: "Recheck this candidate's status against the checklist — handy right after you fix something that was missing." },
                     { ids: ['tour-row-withdraw', 'tour-row-withdraw-mobile'], title: 'Withdraw / Reinstate', body: 'Remove this candidate from the Version — their status becomes Teacher Withdrawn. Changed your mind? Reinstate resets them to Eligible and rechecks the checklist.' }

@@ -6,10 +6,12 @@ namespace App\Services;
 
 use App\Enums\CandidateStatus;
 use App\Enums\FeeType;
+use App\Enums\PaymentSource;
 use App\Enums\PaymentTransactionStatus;
 use App\Models\Candidate;
 use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use Illuminate\Support\Collection;
 
@@ -64,6 +66,60 @@ final class CandidateFeeLedger
             ->get()
             ->groupBy('candidate_id')
             ->map(fn (Collection $allocations): int => (int) $allocations->sum('amount'));
+    }
+
+    /**
+     * What the teacher recorded collecting from this student for the fee,
+     * refunds netted out. The teacher's own record: never part of
+     * paidCents() or any Version balance.
+     */
+    public function collectedCents(Candidate $candidate, FeeType $feeType): int
+    {
+        return $this->collectedByCandidate([$candidate->id], $feeType)->get($candidate->id, 0);
+    }
+
+    /**
+     * @param  iterable<int, int>  $candidateIds
+     * @return Collection<int, int> candidate_id => cents
+     */
+    public function collectedByCandidate(iterable $candidateIds, FeeType $feeType): Collection
+    {
+        return TeacherFeeCollection::query()
+            ->whereIn('candidate_id', collect($candidateIds)->all())
+            ->where('fee_type', $feeType->value)
+            ->get()
+            ->groupBy('candidate_id')
+            ->map(fn (Collection $collections): int => (int) $collections->sum('amount'));
+    }
+
+    /**
+     * What the student has paid anyone for this fee. Their own e-payments
+     * are always theirs. Money the teacher or school paid the event is
+     * usually the teacher forwarding what they collected, so the two are
+     * the same dollars: count the larger, never both. Otherwise a check the
+     * teacher collected and then paid on would count twice.
+     */
+    public function studentPaidCents(Candidate $candidate, FeeType $feeType): int
+    {
+        $ownEpayments = (int) PaymentAllocation::query()
+            ->where('candidate_id', $candidate->id)
+            ->whereHas('paymentTransaction', fn ($query) => $query
+                ->where('status', PaymentTransactionStatus::Completed->value)
+                ->where('source', PaymentSource::CandidateEpayment->value)
+                ->where(PaymentTransaction::paysFee($feeType)))
+            ->sum('amount');
+        $viaTeacherOrSchool = $this->paidCents($candidate, $feeType) - $ownEpayments;
+
+        return $ownEpayments + max($this->collectedCents($candidate, $feeType), $viaTeacherOrSchool);
+    }
+
+    /**
+     * What the student still owes anyone. Drives the student portal, so a
+     * student who paid their teacher isn't offered Pay Now for the same fee.
+     */
+    public function studentBalanceCents(Version $version, Candidate $candidate, FeeType $feeType): int
+    {
+        return $this->dueCents($version, $candidate, $feeType) - $this->studentPaidCents($candidate, $feeType);
     }
 
     /** Overpaid cents summed fee by fee, so one fee's balance can't mask another's overpayment. */

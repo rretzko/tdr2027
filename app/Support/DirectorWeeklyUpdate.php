@@ -37,6 +37,10 @@ final readonly class DirectorWeeklyUpdate
         // Registered students whose Registration fee the Event Manager
         // waived — excluded from $dueCents (docs/plans/student-fee-waivers.md).
         public int $registrationWaivedStudents = 0,
+        // The director's own record of Registration-fee checks/cash students
+        // handed them. Shown on its own line, never part of Paid or the
+        // balance (docs/plans/teacher-fee-collections.md).
+        public int $collectedCents = 0,
     ) {}
 
     public function balanceDueCents(): int

@@ -21,6 +21,7 @@ use App\Models\ScoreCategory;
 use App\Models\ScoreFactor;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionRoom;
@@ -378,4 +379,18 @@ test('a loser candidate that moves whole to the winner keeps its fee waiver', fu
 
     expect($candidate->refresh()->student_id)->toBe($winner->id)
         ->and($candidate->hasFeeWaived(FeeType::Registration))->toBeTrue();
+});
+
+test('when both are candidates in the same version the loser teacher fee collections move to the winner', function () {
+    $winner = Student::factory()->create();
+    $loser = Student::factory()->create();
+    $version = Version::factory()->create();
+    $winnerCandidate = Candidate::factory()->create(['student_id' => $winner->id, 'version_id' => $version->id]);
+    $loserCandidate = Candidate::factory()->create(['student_id' => $loser->id, 'version_id' => $version->id]);
+    TeacherFeeCollection::factory()->create(['candidate_id' => $loserCandidate->id]);
+
+    $log = app(StudentMergeService::class)->merge($winner, $loser);
+
+    expect(TeacherFeeCollection::sole()->candidate_id)->toBe($winnerCandidate->id)
+        ->and($log)->toContain(['teacher_fee_collections moved to winner candidate', '1']);
 });
