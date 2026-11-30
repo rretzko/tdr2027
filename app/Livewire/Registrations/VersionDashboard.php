@@ -21,6 +21,7 @@ use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use App\Models\VersionInvitation;
 use App\Models\VersionTeacherEpaymentOptIn;
@@ -503,6 +504,14 @@ class VersionDashboard extends Component
             ->groupBy('candidate_id')
             ->map(fn (Collection $allocations): int => (int) $allocations->sum('amount'));
 
+        // "Collected" column: the teacher's own record of money students
+        // handed them, all fees. Never part of Paid (Version money); see
+        // docs/plans/teacher-fee-collections.md.
+        $collectedByCandidateId = TeacherFeeCollection::whereIn('candidate_id', $myCandidates->pluck('id'))
+            ->get()
+            ->groupBy('candidate_id')
+            ->map(fn (Collection $collections): int => (int) $collections->sum('amount'));
+
         // Summary tables reflect the full roster (myCandidates), not the
         // filtered view — a stable overview regardless of the search/filter
         // row below it.
@@ -613,7 +622,7 @@ class VersionDashboard extends Component
         $showOrientation = Auth::user()->dismissed_registration_orientation_at === null;
 
         return view('livewire.registrations.version-dashboard', compact(
-            'teacher', 'myCandidates', 'filteredCandidates', 'paidByCandidateId', 'voicePartCounts', 'voicePartTotal',
+            'teacher', 'myCandidates', 'filteredCandidates', 'paidByCandidateId', 'collectedByCandidateId', 'voicePartCounts', 'voicePartTotal',
             'statusCounts', 'statusTotal', 'statusOptions', 'schoolOptions',
             'upcomingDates', 'voiceParts', 'checklistDefs',
             'activeFeeTypes', 'confirmingFeeTypes', 'feeEligibleStatuses', 'epaymentStudentEnabled', 'epaymentOptedIn', 'unreconciledPayments', 'pendingPayments',

@@ -24,11 +24,16 @@ use Illuminate\Support\Collection;
  * page and the Event Manager's Payment Reconciliation so the two always
  * agree.
  *
- * @phpstan-type FeeRow array{candidate: Candidate, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, payments: Collection<int, PaymentAllocation>}
+ * paidCents and balanceCents are always Version money. collectedCents is
+ * the teacher's own record of what students handed them
+ * (TeacherFeeCollection): shown beside Paid, never part of any balance
+ * (docs/plans/teacher-fee-collections.md).
+ *
+ * @phpstan-type FeeRow array{candidate: Candidate, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int, payments: Collection<int, PaymentAllocation>}
  */
 final class FeeReconciliationService
 {
-    public const STUDENT_HEADERS = ['Student', 'School', 'Teacher', 'Ensemble', 'Voice Part', 'Due', 'Waived', 'Paid', 'Pending', 'Balance', 'Payments'];
+    public const STUDENT_HEADERS = ['Student', 'School', 'Teacher', 'Ensemble', 'Voice Part', 'Due', 'Waived', 'Paid', 'Pending', 'Balance', 'Payments', 'Collected by Teacher'];
 
     public function __construct(
         private readonly CandidateFeeLedger $ledger,
@@ -123,6 +128,8 @@ final class FeeReconciliationService
             ->with('paymentTransaction')
             ->get();
 
+        $collected = $this->ledger->collectedByCandidate($candidates->pluck('id'), $feeType);
+
         $rows = [];
 
         foreach ($candidates as $candidate) {
@@ -148,6 +155,7 @@ final class FeeReconciliationService
                 'paidCents' => $paid,
                 'pendingCents' => $pending,
                 'balanceCents' => $due - $paid,
+                'collectedCents' => $collected->get($candidate->id, 0),
                 'payments' => new Collection($payments),
             ];
         }
@@ -157,7 +165,7 @@ final class FeeReconciliationService
 
     /**
      * @param  Collection<int, FeeRow>  $rows
-     * @return array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int}
+     * @return array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int}
      */
     public static function totals(Collection $rows): array
     {
@@ -168,6 +176,7 @@ final class FeeReconciliationService
             'paidCents' => (int) $rows->sum('paidCents'),
             'pendingCents' => (int) $rows->sum('pendingCents'),
             'balanceCents' => (int) $rows->sum('balanceCents'),
+            'collectedCents' => (int) $rows->sum('collectedCents'),
         ];
     }
 
@@ -175,7 +184,7 @@ final class FeeReconciliationService
      * Totals per accepted Ensemble, for the Participation fee.
      *
      * @param  Collection<int, FeeRow>  $rows
-     * @return Collection<string, array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int}>
+     * @return Collection<string, array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int}>
      */
     public static function ensembleTotals(Collection $rows): Collection
     {
@@ -263,6 +272,7 @@ final class FeeReconciliationService
             $dollars($row['pendingCents']),
             $dollars($row['balanceCents']),
             self::paymentSummary($row['payments']),
+            $dollars($row['collectedCents']),
         ])->values()->all();
     }
 

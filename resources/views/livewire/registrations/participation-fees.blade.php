@@ -21,8 +21,10 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-5">
-        @foreach (['Due' => $totals['dueCents'], 'Waived' => $totals['waivedCents'], 'Paid' => $totals['paidCents'], 'Pending' => $totals['pendingCents'], 'Balance' => $totals['balanceCents']] as $label => $cents)
+    {{-- Paid and Balance are money the event received. Collected is your own
+         record of checks/cash students gave you; it isn't paid to the event. --}}
+    <div class="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-6">
+        @foreach (['Due' => $totals['dueCents'], 'Waived' => $totals['waivedCents'], 'Paid to event' => $totals['paidCents'], 'Pending' => $totals['pendingCents'], 'Balance' => $totals['balanceCents'], 'Collected by you' => $totals['collectedCents']] as $label => $cents)
             <flux:card size="sm">
                 <flux:text size="sm" class="text-zinc-500">{{ $label }}</flux:text>
                 <flux:heading size="lg">{{ $money($cents) }}</flux:heading>
@@ -59,16 +61,16 @@
     @if ($opensLater)
         <flux:callout variant="warning" icon="clock" class="mb-4">
             <flux:callout.heading>Online payment opens {{ $window->start_at->forDisplay()->format('l, M j, Y') }} at {{ $window->start_at->forDisplay()->format('g:i A') }} Eastern</flux:callout.heading>
-            <flux:callout.text>You can select students and pay once it opens. Check and cash payments can be recorded now: choose Manage.</flux:callout.text>
+            <flux:callout.text>You can select students and pay once it opens. Checks or cash students give you can be recorded now: choose Manage.</flux:callout.text>
         </flux:callout>
     @elseif (! $teacherReady)
         <flux:callout variant="secondary" icon="information-circle" class="mb-4">
-            <flux:callout.text>Online payment by teachers isn't turned on for this event. Check and cash payments can be recorded: choose Manage.</flux:callout.text>
+            <flux:callout.text>Online payment by teachers isn't turned on for this event, so send the school's payment to the Event Manager. Checks or cash students give you can be recorded: choose Manage.</flux:callout.text>
         </flux:callout>
     @elseif (! $canPay)
         <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4">
             <flux:callout.heading>Online payment has closed</flux:callout.heading>
-            <flux:callout.text>Check and cash payments can still be recorded: choose Manage.</flux:callout.text>
+            <flux:callout.text>Send the school's payment to the Event Manager. Checks or cash students give you can still be recorded: choose Manage.</flux:callout.text>
         </flux:callout>
     @endif
 
@@ -103,7 +105,7 @@
                         </div>
                         @include('livewire.registrations.partials.fee-balance-badge')
                     </div>
-                    <div class="mt-2 text-sm text-zinc-500">Due {{ $money($row['dueCents']) }} &middot; Paid {{ $money($row['paidCents']) }}</div>
+                    <div class="mt-2 text-sm text-zinc-500">Due {{ $money($row['dueCents']) }} &middot; Paid to event {{ $money($row['paidCents']) }} &middot; Collected {{ $money($row['collectedCents']) }}</div>
                     @include('livewire.registrations.partials.fee-payment-lines')
                     <flux:button size="sm" variant="ghost" class="mt-2" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
                 </flux:card>
@@ -116,7 +118,8 @@
                 <flux:table.column>Student</flux:table.column>
                 <flux:table.column>Ensemble</flux:table.column>
                 <flux:table.column>Due</flux:table.column>
-                <flux:table.column>Paid</flux:table.column>
+                <flux:table.column>Paid to event</flux:table.column>
+                <flux:table.column>Collected by you</flux:table.column>
                 <flux:table.column>Balance</flux:table.column>
                 <flux:table.column></flux:table.column>
             </flux:table.columns>
@@ -139,6 +142,7 @@
                             {{ $money($row['paidCents']) }}
                             @include('livewire.registrations.partials.fee-payment-lines')
                         </flux:table.cell>
+                        <flux:table.cell>{{ $row['collectedCents'] !== 0 ? $money($row['collectedCents']) : '—' }}</flux:table.cell>
                         <flux:table.cell>@include('livewire.registrations.partials.fee-balance-badge')</flux:table.cell>
                         <flux:table.cell align="end">
                             <flux:button size="sm" variant="ghost" :href="route('registrations.candidate', [$version, $candidate])" wire:navigate>Manage</flux:button>
@@ -147,7 +151,7 @@
                 @endforeach
             </flux:table.rows>
         </flux:table>
-        <flux:text size="sm" class="mt-2 text-zinc-500">To record a check or cash payment, or a refund, choose Manage, then Record Payment.</flux:text>
+        <flux:text size="sm" class="mt-2 text-zinc-500">To record a check or cash a student gave you, or a refund you gave back, choose Manage, then Record Check / Cash. That's your own record: the student's fee is paid to the event when you pay online or the Event Manager receives the school's payment.</flux:text>
     @endif
 
     @if ($registrationRows->isNotEmpty())

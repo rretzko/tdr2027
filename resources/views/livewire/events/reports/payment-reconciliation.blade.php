@@ -218,6 +218,9 @@
                                 , waived ${{ number_format($row['waivedCents'] / 100, 2) }} ({{ $row['waivedCount'] }} {{ \Illuminate\Support\Str::plural('student', $row['waivedCount']) }})
                             @endif
                         </div>
+                        @if ($row['collectedCents'] !== 0)
+                            <div class="text-xs text-zinc-500 dark:text-zinc-400">Teacher has collected ${{ number_format($row['collectedCents'] / 100, 2) }} from students (not yet received)</div>
+                        @endif
                         @if ($row['school'] && (($canViewPaymentDetails && $row['paidCents'] !== 0) || $canWaiveFees))
                             <div class="mt-3 flex flex-wrap gap-2">
                                 @if ($canViewPaymentDetails && $row['paidCents'] !== 0)
@@ -280,7 +283,12 @@
                                     @endif
                                 </flux:table.cell>
                             @endif
-                            <flux:table.cell>${{ number_format($row['paidCents'] / 100, 2) }}</flux:table.cell>
+                            <flux:table.cell>
+                                ${{ number_format($row['paidCents'] / 100, 2) }}
+                                @if ($row['collectedCents'] !== 0)
+                                    <div class="text-xs text-zinc-500 dark:text-zinc-400">Teacher has collected ${{ number_format($row['collectedCents'] / 100, 2) }} from students (not yet received)</div>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell>
                                 <flux:badge color="{{ $badge['color'] }}" size="sm">{{ $badge['label'] }}</flux:badge>
                             </flux:table.cell>

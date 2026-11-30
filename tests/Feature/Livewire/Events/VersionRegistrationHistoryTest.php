@@ -18,6 +18,7 @@ use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionDate;
@@ -348,4 +349,28 @@ test('download with nothing selected is refused', function () {
         ->test(VersionRegistrationHistory::class, ['version' => Version::factory()->create()])
         ->call('download')
         ->assertStatus(404);
+});
+
+test('a teacher collection shows in the history as the teacher\'s own record, not an event payment', function () {
+    $version = Version::factory()->create();
+    $candidate = regHistoryCandidate($version, 'Colette', 'Collected');
+    TeacherFeeCollection::factory()->forFeeType(FeeType::Registration)->create([
+        'candidate_id' => $candidate->id,
+        'teacher_id' => $candidate->teacher_id,
+        'amount' => 2000,
+        'paid_at' => '2026-11-12',
+    ]);
+    TeacherFeeCollection::factory()->forFeeType(FeeType::Registration)->create([
+        'candidate_id' => $candidate->id,
+        'teacher_id' => $candidate->teacher_id,
+        'payment_type' => PaymentType::Refund,
+        'amount' => -2000,
+        'paid_at' => '2026-11-13',
+    ]);
+    $fee = FeeType::Registration->label();
+
+    $lines = regHistoryLines(app(RegistrationHistoryService::class)->forCandidate(Candidate::findOrFail($candidate->id)));
+
+    expect($lines)->toContain("Teacher recorded collecting from the student: {$fee}, \$20.00 check, dated Nov 12, 2026 (not yet paid to the event)")
+        ->and($lines)->toContain("Teacher recorded a refund given back to the student: {$fee}, \$20.00, dated Nov 13, 2026 (not an event refund)");
 });

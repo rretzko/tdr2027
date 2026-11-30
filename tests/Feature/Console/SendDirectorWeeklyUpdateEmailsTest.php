@@ -17,6 +17,7 @@ use App\Models\EmergencyContact;
 use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionDate;
@@ -270,4 +271,29 @@ test('excludes waived registration fees from due and says how many were waived',
     expect($update->dueCents)->toBe(5600)
         ->and($update->registrationWaivedStudents)->toBe(1)
         ->and($html)->toContain('2 registered × Registration Fee; 1 waived by the event');
+});
+
+test('shows what the director collected on its own line, outside Paid and the balance', function () {
+    $version = Version::factory()->active()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2800]);
+    $invitation = inviteDirectorForWeeklyUpdate($version, VersionInvitationStatus::Obligated);
+    $candidate = Candidate::factory()->create([
+        'version_id' => $version->id,
+        'teacher_id' => $invitation->teacher_id,
+        'status' => CandidateStatus::Registered,
+    ]);
+    TeacherFeeCollection::factory()->forFeeType(FeeType::Registration)->create([
+        'candidate_id' => $candidate->id,
+        'teacher_id' => $invitation->teacher_id,
+        'amount' => 2800,
+    ]);
+
+    $update = app(DirectorWeeklyUpdateService::class)->updateFor($invitation->fresh());
+    $html = (new DirectorWeeklyUpdateMail($update, $invitation->teacher->user))->render();
+
+    expect($update->paidCents)->toBe(0)
+        ->and($update->collectedCents)->toBe(2800)
+        ->and($update->balanceDueCents())->toBe(2800)
+        ->and($html)->toContain('Collected by you from students (not yet paid to the event)')
+        ->and($html)->toContain('Paid to the event');
 });
