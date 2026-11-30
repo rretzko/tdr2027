@@ -1502,7 +1502,8 @@ test('the Payment card is always visible, but Pay Registration Fee is absent wit
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
         ->assertSee('Payment')
-        ->assertSee('Record Payment')
+        ->assertSee('Record Check / Cash')
+        ->assertDontSee('Pay online, or record a check or cash payment you collected.')
         ->assertDontSee('Pay Registration Fee')
         ->assertDontSee('Pay Participation Fee');
 });
@@ -1538,7 +1539,8 @@ test('Pay Registration Fee is visible only when epayment_teacher is on and the E
     // starts from a fresh model instance.
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version->fresh(), 'candidate' => $candidate])
-        ->assertSee('Pay Registration Fee');
+        ->assertSee('Pay Registration Fee')
+        ->assertSee('Pay online, or record a check or cash payment you collected.');
 });
 
 test('Pay Registration Fee is suppressed once the registration fee is fully paid or overpaid', function () {
@@ -1634,7 +1636,8 @@ test('Pay Participation Fee is visible only once the Version is closed and the c
     Livewire::actingAs($teacher->user)
         ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
         ->assertDontSee('Pay Registration Fee')
-        ->assertSee('Pay Participation Fee');
+        ->assertSee('Pay Participation Fee')
+        ->assertSee('Pay online, or record a check or cash payment you collected.');
 });
 
 test('Pay Participation Fee and Pay Housing Fee are both visible at once once the Version is closed — not mutually exclusive like registration', function () {
