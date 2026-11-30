@@ -87,6 +87,7 @@ use App\Livewire\Founder\Issues as FounderIssues;
 use App\Livewire\Founder\MergeStudents as FounderMergeStudents;
 use App\Livewire\Founder\PlatformInvoices as FounderPlatformInvoices;
 use App\Livewire\Founder\RemoveBotRegistrations as FounderRemoveBotRegistrations;
+use App\Livewire\Founder\Runbook as FounderRunbook;
 use App\Livewire\Founder\StudentFolio as FounderStudentFolio;
 use App\Livewire\Founder\TeacherVerification as FounderTeacherVerification;
 use App\Livewire\Founder\TrackablePages as FounderTrackablePages;
@@ -227,6 +228,7 @@ Route::middleware(['auth', 'verified', 'founder'])->group(function () {
     Route::get('/founder/teacher-verification', FounderTeacherVerification::class)->name('founder.teacher-verification');
     Route::get('/founder/remove-bot-registrations', FounderRemoveBotRegistrations::class)->name('founder.remove-bot-registrations');
     Route::get('/founder/issues', FounderIssues::class)->name('founder.issues');
+    Route::get('/founder/runbook', FounderRunbook::class)->name('founder.runbook');
     Route::get('/founder/voice-part-audit', FounderVoicePartAudit::class)->name('founder.voice-part-audit');
     Route::get('/founder/invoices', FounderPlatformInvoices::class)->name('founder.invoices');
     Route::get('/founder/invoices/{invoice}/pdf', FounderPlatformInvoicePdfController::class)->name('founder.invoices.pdf');

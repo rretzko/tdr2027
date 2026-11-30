@@ -193,6 +193,9 @@
                     <flux:sidebar.item icon="chat-bubble-left-right" :href="route('founder.issues')" :current="request()->routeIs('founder.issues')">
                         Issues
                     </flux:sidebar.item>
+                    <flux:sidebar.item icon="book-open" :href="route('founder.runbook')" :current="request()->routeIs('founder.runbook')">
+                        Run Book
+                    </flux:sidebar.item>
                 </flux:sidebar.group>
             @endif
 

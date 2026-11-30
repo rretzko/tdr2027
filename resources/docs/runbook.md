@@ -12,6 +12,10 @@ this file.
 This file holds **no passwords, keys or tokens**. Section 2 says where each one
 is kept.
 
+This file is `resources/docs/runbook.md` (not under `docs/`, which isn't
+deployed). The Founder can read it in the app at Founder → Run Book; edit
+the file and deploy to update that page.
+
 Related runbook: `docs/plans/staging-demo-setup.md` (seeding and resetting the
 staging demo).
 
@@ -533,6 +537,7 @@ All under `/founder/` on thedirectorsroom.com, Founder login only.
 | Issues | Bug reports, enhancement requests, kudos and comments from users |
 | Voice Part Audit | Voice-part and recording mismatches; changes past the cut-off |
 | Invoices | Platform invoices, rates, test sends, PDFs |
+| Run Book | This runbook, read-only |
 
 ---
 
