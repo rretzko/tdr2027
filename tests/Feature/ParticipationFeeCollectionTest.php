@@ -681,3 +681,74 @@ test('the teacher exports carry collected amounts', function () {
 
     get(route('registrations.participation-fees-export', ['version' => $s->version, 'format' => 'pdf']))->assertOk();
 });
+
+test('a teacher records a check from the Participation Fees page without opening the student', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->assertSee('Record Check / Cash')
+        ->call('openCollection', $candidate->id, 'participation')
+        ->assertSet('payment_fee_type', 'participation')
+        ->assertSee($candidate->student->user->name)
+        ->set('payment_type', 'check')
+        ->set('payment_amount', '30')
+        ->set('payment_reference_number', 'CHK-101')
+        ->call('savePayment')
+        ->assertHasNoErrors()
+        ->assertSet('collectionCandidateId', null)
+        ->assertSee('Collected by you');
+
+    $collection = TeacherFeeCollection::sole();
+    expect($collection->candidate_id)->toBe($candidate->id)
+        ->and($collection->teacher_id)->toBe($s->teacher->id)
+        ->and($collection->amount)->toBe(3000)
+        ->and($collection->reference_number)->toBe('CHK-101')
+        ->and(PaymentTransaction::count())->toBe(0)
+        ->and(app(CandidateFeeLedger::class)->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(3000);
+});
+
+test('the Participation Fees page records an owed registration fee against registration', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->call('openCollection', $candidate->id, 'registration')
+        ->assertSet('payment_fee_type', 'registration')
+        ->set('payment_type', 'cash')
+        ->set('payment_amount', '20')
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    expect(TeacherFeeCollection::sole()->fee_type)->toBe(FeeType::Registration);
+});
+
+test('the Participation Fees page refuses to record for another teacher\'s student', function () {
+    $s = new ParticipationScenario;
+    $s->accepted();
+    $other = $s->accepted(['teacher_id' => Teacher::factory()->create()->id]);
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->call('openCollection', $other->id, 'participation')
+        ->assertStatus(404);
+
+    expect(TeacherFeeCollection::count())->toBe(0);
+});
+
+test('the Participation Fees page validates the Record Check / Cash form', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->call('openCollection', $candidate->id, 'participation')
+        ->set('payment_type', 'purchase_order')
+        ->set('payment_amount', '0')
+        ->call('savePayment')
+        ->assertHasErrors(['payment_type', 'payment_amount']);
+
+    expect(TeacherFeeCollection::count())->toBe(0);
+});
