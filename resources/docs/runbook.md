@@ -429,6 +429,21 @@ due first.
   manual payments once went missing because it was null.
 - Any "amount due" must go through `CandidateFeeCalculator` (per-fee balances
   through `CandidateFeeLedger`), so fee waivers are counted.
+- "Paid to the event" totals count `Completed` rows only. A purchase order an
+  Event Manager records is saved as `Promised` ("PO on file") and stays out of
+  every paid total until **Mark received** on Payment Reconciliation
+  (`PurchaseOrderService::receive()`). A Promised allocation still blocks
+  online payment of that fee for that student, so any new Pay path must check
+  it too. Existing POs recorded before 2026-11-30 stay `Completed`.
+- Checks and cash a teacher records collecting from students go in
+  `teacher_fee_collections`, not `payment_transactions`. They're the teacher's
+  own records: they make the student's balance show Paid
+  (`CandidateFeeLedger::studentPaidCents()`), but never count as Version money
+  in reports, Pay buttons or group checkout.
+- Payments recorded on Participating Schools are split across the teacher's
+  students automatically only when the amount equals what they still owe for
+  that fee. Anything else is allocated in the modal or left for Payment
+  Reconciliation.
 
 **Refunds and duplicates.** Report them to the Event Manager with the reference
 numbers. They decide and refund through their own Square or PayPal account.
@@ -505,6 +520,9 @@ user, so "by" in history means "account used".
 | Student never received the verification email | Postmark activity; the email domain | Many districts block it. Check `users.email_unverifiable`; add a blocked domain only with real evidence (≈0% verified over 3+ sign-ups) |
 | Family paid twice | Payment rows for the candidate; Square or PayPal references | Tell the EM; they refund |
 | A payment shows pending for hours | Webhook delivery in the customer's dashboard; `PAYMENTS_ENVIRONMENT` | Expires after 8 hours if abandoned |
+| Student shows Paid but the school still owes | `teacher_fee_collections` for the candidate: the teacher collected it but hasn't paid the event | Nothing to fix; the EM records the teacher's payment on Participating Schools when it arrives |
+| No Pay button for a student; fee shows "PO on file" | A `promised` payment transaction allocated to that candidate and fee | EM marks it received on Payment Reconciliation. There's no cancel yet; a withdrawn or mistaken PO needs a hand fix (see `docs/plans/purchase-orders-promised.md`) |
+| A recorded payment isn't on any student's balance | Payment Reconciliation → Needs Reconciliation | EM allocates it to students |
 | Teacher can't see students after verifying | `school_teacher` needs both `is_active` and `verified_at` | Re-send verification, or Founder → Teacher Verification |
 | Former teacher still listed for a student | Teacher replaced at the school | See `docs/plans/replaced-teacher-transfer-fix.md` |
 | Recording is the wrong voice part | Voice Part Audit; recording stamps | Change voice part only through Voice Part Audit (it uses `VoicePartChangeService`) |
