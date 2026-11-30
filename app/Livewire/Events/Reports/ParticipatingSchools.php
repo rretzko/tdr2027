@@ -18,12 +18,15 @@ use App\Models\School;
 use App\Models\Version;
 use App\Models\VersionTeacherPacket;
 use App\Services\CandidateFeeCalculator;
+use App\Services\CandidateFeeLedger;
+use App\Services\PaymentAllocationService;
 use App\Services\VersionRoleAssignmentService;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -75,6 +78,23 @@ class ParticipatingSchools extends Component
     public string $referenceNumber = '';
 
     public string $comments = '';
+
+    /** The just-recorded payment awaiting a manual split in the allocate modal. */
+    public ?int $allocatingTransactionId = null;
+
+    /**
+     * Candidate ids checked in the allocate modal (checkbox values arrive as strings).
+     *
+     * @var list<string>
+     */
+    public array $allocationSelected = [];
+
+    /**
+     * Dollar amount per candidate id, prefilled with their remaining fee on check.
+     *
+     * @var array<int|string, string>
+     */
+    public array $allocationAmounts = [];
 
     public function mount(Version $version, VersionRoleAssignmentService $roles): void
     {
@@ -142,7 +162,7 @@ class ParticipatingSchools extends Component
         $this->resetErrorBag();
     }
 
-    public function savePayment(): void
+    public function savePayment(PaymentAllocationService $allocations): void
     {
         abort_if($this->paymentSchoolId === null || $this->paymentTeacherId === null, 400);
         $this->assertPairInScope($this->paymentSchoolId, $this->paymentTeacherId);
@@ -158,21 +178,22 @@ class ParticipatingSchools extends Component
         ]);
 
         $isPurchaseOrder = $validated['paymentType'] === PaymentType::PurchaseOrder->value;
+        $feeType = FeeType::from($validated['paymentFeeType']);
+        $amountCents = (int) round(((float) $validated['amount']) * 100);
 
-        // A lump-sum, school/teacher-level payment — genuinely not tied to
-        // any specific candidate (that's the whole "haphazard" problem this
-        // schema fixes, epayment-integration.md §1.1), so it's created with
-        // zero allocations and does NOT count toward any candidate's balance
-        // in baseRows() below until reconciled via the allocation screen
-        // (§4 step 6).
-        PaymentTransaction::create([
+        // A lump-sum, school/teacher-level payment counts toward a balance
+        // only through per-candidate allocations (epayment-integration.md
+        // §1.1). It's saved before any allocation, so closing the allocate
+        // modal never loses it — it stays unallocated for Payment
+        // Reconciliation.
+        $transaction = PaymentTransaction::create([
             'version_id' => $this->version->id,
             'source' => PaymentSource::Manual,
             // Without this the payment never reaches the per-fee totals.
-            'fee_type' => FeeType::from($validated['paymentFeeType']),
+            'fee_type' => $feeType,
             'payer_teacher_id' => $this->paymentTeacherId,
             'school_id' => $this->paymentSchoolId,
-            'amount' => (int) round(((float) $validated['amount']) * 100),
+            'amount' => $amountCents,
             // A purchase order is a promise, not money: it stays outstanding
             // until marked received (docs/plans/purchase-orders-promised.md).
             'status' => $isPurchaseOrder ? PaymentTransactionStatus::Promised : PaymentTransactionStatus::Completed,
@@ -185,12 +206,184 @@ class ParticipatingSchools extends Component
 
         $this->modal('payment-form')->close();
 
+        $owing = $this->owingCandidates($this->paymentSchoolId, $this->paymentTeacherId, $feeType);
+        $school = $this->schoolLabel();
+        $noun = $isPurchaseOrder ? 'Purchase order' : 'Payment';
+        $poNote = $isPurchaseOrder ? ' It stays outstanding until you mark it received on Payment Reconciliation.' : '';
+
+        if ($owing->isEmpty()) {
+            Flux::toast("{$noun} recorded for {$school}. No students owe this fee, so it stays unallocated on Payment Reconciliation.", variant: 'warning');
+
+            return;
+        }
+
+        // Exactly what's owed: no judgment call, so split it student by student.
+        if ($amountCents === (int) $owing->sum('remainingCents')) {
+            $allocations->allocateMany($transaction, $owing->map(fn (array $row): int => $row['remainingCents'])->all(), Auth::user());
+
+            $count = $owing->count();
+            Flux::toast("{$noun} recorded for {$school} and allocated to {$count} ".Str::plural('student', $count).'.'.$poNote, variant: 'success');
+
+            return;
+        }
+
+        $this->allocatingTransactionId = $transaction->id;
+        $this->allocationSelected = [];
+        $this->allocationAmounts = [];
+        $this->resetErrorBag();
+        $this->modal('payment-allocate')->show();
+    }
+
+    /** Checking a student fills in their remaining fee; unchecking clears it. */
+    public function updatedAllocationSelected(): void
+    {
+        $selected = array_map('intval', $this->allocationSelected);
+
+        foreach ($this->allocatingOwing() as $candidateId => $row) {
+            if (! in_array($candidateId, $selected, true)) {
+                unset($this->allocationAmounts[$candidateId]);
+            } elseif (($this->allocationAmounts[$candidateId] ?? '') === '') {
+                $this->allocationAmounts[$candidateId] = number_format($row['remainingCents'] / 100, 2, '.', '');
+            }
+        }
+    }
+
+    public function saveAllocations(PaymentAllocationService $allocations): void
+    {
+        $transaction = $this->allocatingTransaction();
+        $owing = $this->allocatingOwing();
+
+        // addError() errors persist across requests; drop the last attempt's.
+        $this->resetErrorBag();
+
+        $amountsByCandidateId = [];
+
+        foreach (array_unique(array_map('intval', $this->allocationSelected)) as $candidateId) {
+            // Only students listed in the modal — never an id sent from outside it.
+            abort_unless($owing->has($candidateId), 403);
+
+            $raw = trim((string) ($this->allocationAmounts[$candidateId] ?? ''));
+            $remainingCents = $owing[$candidateId]['remainingCents'];
+
+            if (! is_numeric($raw) || (float) $raw <= 0) {
+                $this->addError("allocationAmounts.{$candidateId}", 'Enter an amount greater than zero.');
+
+                continue;
+            }
+
+            $cents = (int) round(((float) $raw) * 100);
+
+            if ($cents > $remainingCents) {
+                $this->addError("allocationAmounts.{$candidateId}", 'More than this student owes ($'.number_format($remainingCents / 100, 2).').');
+
+                continue;
+            }
+
+            $amountsByCandidateId[$candidateId] = $cents;
+        }
+
+        if ($this->getErrorBag()->isNotEmpty()) {
+            return;
+        }
+
+        if ($amountsByCandidateId === []) {
+            $this->addError('allocationSelected', 'Check at least one student.');
+
+            return;
+        }
+
+        $totalCents = array_sum($amountsByCandidateId);
+        $availableCents = $transaction->unallocatedAmount();
+
+        if ($totalCents > $availableCents) {
+            $this->addError('allocationSelected', 'That allocates $'.number_format($totalCents / 100, 2).', more than the $'.number_format($availableCents / 100, 2).' payment.');
+
+            return;
+        }
+
+        $allocations->allocateMany($transaction, $amountsByCandidateId, Auth::user());
+
+        $leftoverCents = $availableCents - $totalCents;
+        $count = count($amountsByCandidateId);
+
+        $this->allocatingTransactionId = null;
+        $this->allocationSelected = [];
+        $this->allocationAmounts = [];
+        $this->modal('payment-allocate')->close();
+
         Flux::toast(
-            $isPurchaseOrder
-                ? 'Purchase order recorded. It stays outstanding until you mark it received on Payment Reconciliation.'
-                : 'Payment recorded. Allocate it to specific candidates for it to count toward their balance.',
+            'Allocated $'.number_format($totalCents / 100, 2)." to {$count} ".Str::plural('student', $count).' at '.$this->schoolLabel().'.'
+                .($leftoverCents > 0 ? ' $'.number_format($leftoverCents / 100, 2).' stays unallocated on Payment Reconciliation.' : ''),
             variant: 'success',
         );
+    }
+
+    /**
+     * This teacher's students at this school who still owe $feeType, with
+     * what's left: due (net of waivers) minus what's paid and what a
+     * purchase order on file already covers, so nothing is allocated twice.
+     *
+     * @return Collection<int<0, max>, array{candidate: Candidate, remainingCents: int<1, max>}> keyed by candidate id
+     */
+    private function owingCandidates(int $schoolId, int $teacherId, FeeType $feeType): Collection
+    {
+        $owedStatusValues = array_map(
+            fn (CandidateStatus $s): string => $s->value,
+            CandidateStatus::registrationFeeOwedStates(),
+        );
+
+        $candidates = Candidate::where('version_id', $this->version->id)
+            ->where('school_id', $schoolId)
+            ->where('teacher_id', $teacherId)
+            ->whereIn('status', $owedStatusValues)
+            ->with(['student.user', 'feeWaivers'])
+            ->get();
+
+        $ledger = app(CandidateFeeLedger::class);
+        $ids = $candidates->pluck('id');
+        $paid = $ledger->paidByCandidate($ids, $feeType);
+        $promised = $ledger->promisedByCandidate($ids, $feeType);
+
+        return $candidates
+            ->mapWithKeys(fn (Candidate $c): array => [$c->id => [
+                'candidate' => $c,
+                'remainingCents' => $ledger->dueCents($this->version, $c, $feeType) - $paid->get($c->id, 0) - $promised->get($c->id, 0),
+            ]])
+            ->filter(fn (array $row): bool => $row['remainingCents'] > 0)
+            ->sortBy(fn (array $row): string => mb_strtolower($row['candidate']->student->user->last_name.' '.$row['candidate']->student->user->first_name));
+    }
+
+    private function allocatingTransaction(): PaymentTransaction
+    {
+        abort_if($this->allocatingTransactionId === null, 400);
+
+        $transaction = PaymentTransaction::where('id', $this->allocatingTransactionId)
+            ->where('version_id', $this->version->id)
+            ->with('allocations')
+            ->firstOrFail();
+
+        abort_if($transaction->school_id === null || $transaction->payer_teacher_id === null, 400);
+        $this->assertPairInScope($transaction->school_id, $transaction->payer_teacher_id);
+
+        return $transaction;
+    }
+
+    /**
+     * @return Collection<int<0, max>, array{candidate: Candidate, remainingCents: int<1, max>}>
+     */
+    private function allocatingOwing(): Collection
+    {
+        $transaction = $this->allocatingTransaction();
+
+        // getRawOriginal(): Larastan can't infer the enum cast.
+        $feeType = FeeType::tryFrom((string) $transaction->getRawOriginal('fee_type')) ?? FeeType::Registration;
+
+        return $this->owingCandidates((int) $transaction->school_id, (int) $transaction->payer_teacher_id, $feeType);
+    }
+
+    private function schoolLabel(): string
+    {
+        return $this->paymentSchoolName !== '' ? $this->paymentSchoolName : 'this school';
     }
 
     /**
@@ -240,8 +433,14 @@ class ParticipatingSchools extends Component
             ['path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'page'],
         );
 
+        $allocatingTransaction = $this->allocatingTransactionId !== null
+            ? $this->allocatingTransaction()
+            : null;
+
         return view('livewire.events.reports.participating-schools', [
             'rows' => $pageRows,
+            'allocatingTransaction' => $allocatingTransaction,
+            'allocationRows' => $allocatingTransaction !== null ? $this->allocatingOwing() : collect(),
             'rowsPaginator' => $paginator,
             // From the unfiltered rows, so the Waived column doesn't come and
             // go as filters change (docs/plans/student-fee-waivers.md).
