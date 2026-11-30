@@ -92,7 +92,7 @@
                         />
                         <flux:spacer />
                         <flux:modal.trigger name="payment-form">
-                            <flux:button size="sm" variant="outline" wire:click="openPayment({{ $row['school']->id }}, {{ $row['teacher']->id }})">
+                            <flux:button size="sm" variant="outline" x-on:click="$wire.paymentSchoolName = @js($row['school']->name ?? '')" wire:click="openPayment({{ $row['school']->id }}, {{ $row['teacher']->id }})">
                                 Payment
                             </flux:button>
                         </flux:modal.trigger>
@@ -150,7 +150,7 @@
                             </flux:table.cell>
                             <flux:table.cell>
                                 <flux:modal.trigger name="payment-form">
-                                    <flux:button size="sm" variant="outline" wire:click="openPayment({{ $row['school']->id }}, {{ $row['teacher']->id }})">
+                                    <flux:button size="sm" variant="outline" x-on:click="$wire.paymentSchoolName = @js($row['school']->name ?? '')" wire:click="openPayment({{ $row['school']->id }}, {{ $row['teacher']->id }})">
                                         Payment
                                     </flux:button>
                                 </flux:modal.trigger>
@@ -167,7 +167,7 @@
     <flux:modal name="payment-form" class="md:w-96">
         <form wire:submit="savePayment" class="space-y-6">
             <div>
-                <flux:heading size="lg">Record payment</flux:heading>
+                <flux:heading size="lg">Record Payment<span x-show="$wire.paymentSchoolName" x-text="' for ' + $wire.paymentSchoolName"></span></flux:heading>
             </div>
 
             <flux:select wire:model="paymentFeeType" label="Fee">
