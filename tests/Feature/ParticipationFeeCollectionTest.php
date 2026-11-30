@@ -776,12 +776,16 @@ function recordPurchaseOrder(ParticipationScenario $s, array $candidates, int $c
 
     $purchaseOrder = PaymentTransaction::where('reference_number', $poNumber)->sole();
 
-    Livewire::actingAs($founder)
-        ->test(PaymentReconciliation::class, ['version' => $s->version])
-        ->call('openAllocate', $purchaseOrder->id)
-        ->set('allocationAmounts', collect($candidates)->mapWithKeys(fn (Candidate $c): array => [$c->id => '30.00'])->all())
-        ->call('saveAllocations')
-        ->assertHasNoErrors();
+    // A PO equal to what's owed was already split across the students, in
+    // name order, when it was saved; allocate by hand only when it wasn't.
+    if ($purchaseOrder->unallocatedAmount() > 0) {
+        Livewire::actingAs($founder)
+            ->test(PaymentReconciliation::class, ['version' => $s->version])
+            ->call('openAllocate', $purchaseOrder->id)
+            ->set('allocationAmounts', collect($candidates)->mapWithKeys(fn (Candidate $c): array => [$c->id => '30.00'])->all())
+            ->call('saveAllocations')
+            ->assertHasNoErrors();
+    }
 
     return $purchaseOrder->refresh();
 }
@@ -869,6 +873,9 @@ test('marking a purchase order received in full makes it paid', function () {
 test('a short check pays what arrived and leaves the rest of the purchase order outstanding', function () {
     $s = new ParticipationScenario;
     [$a, $b] = [$s->accepted(), $s->accepted()];
+    // The PO is split in name order, and a short check pays those splits in order.
+    $a->student->user->update(['last_name' => 'Adams']);
+    $b->student->user->update(['last_name' => 'Baker']);
     $purchaseOrder = recordPurchaseOrder($s, [$a, $b], 6000);
 
     Livewire::actingAs(makeFounder())
