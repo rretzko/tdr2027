@@ -596,7 +596,7 @@ class VersionDashboard extends Component
         // unallocatedAmount() across both lists.
         $teacherTransactions = PaymentTransaction::where('version_id', $this->version->id)
             ->where('payer_teacher_id', $teacher->id)
-            ->whereIn('status', [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Pending->value])
+            ->whereIn('status', [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Pending->value, PaymentTransactionStatus::Promised->value])
             ->with('allocations')
             ->get();
 

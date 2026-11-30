@@ -136,6 +136,44 @@
         </div>
     @endif
 
+    {{-- Purchase Orders on File: promised, not yet received --}}
+    @if ($purchaseOrders->isNotEmpty())
+        <div class="mb-8">
+            <flux:heading size="lg" class="mb-1">Purchase Orders on File</flux:heading>
+            <flux:text size="sm" class="text-zinc-500 mb-3">
+                A purchase order isn't money received. Its students stay outstanding until you mark it received; anything short stays outstanding.
+            </flux:text>
+            <div class="space-y-3">
+                @foreach ($purchaseOrders as $purchaseOrder)
+                    <flux:card size="sm" wire:key="po-{{ $purchaseOrder->id }}">
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <span class="font-medium">${{ number_format($purchaseOrder->amount / 100, 2) }}</span>
+                                @if ($purchaseOrder->school)
+                                    <span class="text-zinc-500"> — {{ $purchaseOrder->school->name }}</span>
+                                @endif
+                                @if ($purchaseOrder->payerTeacher)
+                                    <span class="text-zinc-500"> ({{ $purchaseOrder->payerTeacher->user->name }})</span>
+                                @endif
+                                @if ($purchaseOrder->reference_number)
+                                    <div class="text-sm text-zinc-500">PO #{{ $purchaseOrder->reference_number }}</div>
+                                @endif
+                                <div class="text-sm text-zinc-500">
+                                    {{ \App\Enums\FeeType::tryFrom((string) $purchaseOrder->getRawOriginal('fee_type'))?->label() ?? 'Fee' }},
+                                    recorded {{ $purchaseOrder->created_at?->forDisplay()->format('M j, Y') }}
+                                    @if ($purchaseOrder->unallocatedAmount() > 0)
+                                        &middot; <span class="text-amber-600 dark:text-amber-400">${{ number_format($purchaseOrder->unallocatedAmount() / 100, 2) }} not yet tied to students</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <flux:button size="sm" variant="primary" icon="check" wire:click="openReceive({{ $purchaseOrder->id }})">Mark received</flux:button>
+                        </div>
+                    </flux:card>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     {{-- Needs Reconciliation --}}
     <div class="mb-8">
         <flux:heading size="lg" class="mb-1">Needs Reconciliation</flux:heading>
@@ -162,6 +200,9 @@
                                 @endif
                                 @if ($transaction->payerTeacher)
                                     <span class="text-zinc-500"> ({{ $transaction->payerTeacher->user->name }})</span>
+                                @endif
+                                @if ($transaction->isPromised())
+                                    <flux:badge size="sm" color="amber" icon="document-text" class="ml-1">PO on file</flux:badge>
                                 @endif
                                 <div class="text-sm text-amber-600 dark:text-amber-400">
                                     ${{ number_format($transaction->unallocatedAmount() / 100, 2) }} still unallocated
@@ -220,6 +261,9 @@
                         </div>
                         @if ($row['collectedCents'] !== 0)
                             <div class="text-xs text-zinc-500 dark:text-zinc-400">Teacher has collected ${{ number_format($row['collectedCents'] / 100, 2) }} from students (not yet received)</div>
+                        @endif
+                        @if ($row['promisedCents'] !== 0)
+                            <div class="text-xs text-zinc-500 dark:text-zinc-400">PO on file ${{ number_format($row['promisedCents'] / 100, 2) }} (not yet received)</div>
                         @endif
                         @if ($row['school'] && (($canViewPaymentDetails && $row['paidCents'] !== 0) || $canWaiveFees))
                             <div class="mt-3 flex flex-wrap gap-2">
@@ -287,6 +331,9 @@
                                 ${{ number_format($row['paidCents'] / 100, 2) }}
                                 @if ($row['collectedCents'] !== 0)
                                     <div class="text-xs text-zinc-500 dark:text-zinc-400">Teacher has collected ${{ number_format($row['collectedCents'] / 100, 2) }} from students (not yet received)</div>
+                                @endif
+                                @if ($row['promisedCents'] !== 0)
+                                    <div class="text-xs text-zinc-500 dark:text-zinc-400">PO on file ${{ number_format($row['promisedCents'] / 100, 2) }} (not yet received)</div>
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
@@ -463,6 +510,46 @@
             </div>
         </flux:modal>
     @endif
+
+    {{-- Mark received modal --}}
+    <flux:modal name="receive-purchase-order" class="w-full max-w-md">
+        <div class="space-y-6">
+            <div>
+                <flux:heading>Mark Purchase Order Received</flux:heading>
+                @if ($receivingPurchaseOrder)
+                    <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">
+                        ${{ number_format($receivingPurchaseOrder->amount / 100, 2) }} on file{{ $receivingPurchaseOrder->school ? ' from '.$receivingPurchaseOrder->school->name : '' }}{{ $receivingPurchaseOrder->reference_number ? ', PO #'.$receivingPurchaseOrder->reference_number : '' }}.
+                    </flux:text>
+                @endif
+            </div>
+
+            <flux:field>
+                <flux:label>Amount received ($)</flux:label>
+                <flux:description>If the check is for less, enter what arrived. The rest stays outstanding on the purchase order.</flux:description>
+                <flux:input wire:model="receivedAmount" type="number" step="0.01" min="0.01" />
+                <flux:error name="receivedAmount" />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Date received</flux:label>
+                <flux:input wire:model="receivedOn" type="date" />
+                <flux:error name="receivedOn" />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Check number (optional)</flux:label>
+                <flux:input wire:model="receivedCheckNumber" />
+                <flux:error name="receivedCheckNumber" />
+            </flux:field>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="ghost">Cancel</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" wire:click="saveReceive">Mark received</flux:button>
+            </div>
+        </div>
+    </flux:modal>
 
     {{-- Allocate Payment modal --}}
     <flux:modal name="allocate-payment" class="w-full max-w-lg">

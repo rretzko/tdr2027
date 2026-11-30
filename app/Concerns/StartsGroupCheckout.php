@@ -82,6 +82,18 @@ trait StartsGroupCheckout
             return;
         }
 
+        // A purchase order on file already covers them.
+        $promised = app(CandidateFeeLedger::class)->promisedByCandidate($candidates->pluck('id'), $feeType);
+        $coveredByPurchaseOrder = $candidates->filter(fn (Candidate $candidate): bool => $promised->get($candidate->id, 0) > 0);
+        if ($coveredByPurchaseOrder->isNotEmpty()) {
+            Flux::toast(
+                "A purchase order is on file for: {$coveredByPurchaseOrder->pluck('program_name')->implode(', ')}. Deselect them to pay for the rest.",
+                variant: 'warning',
+            );
+
+            return;
+        }
+
         $guard = app(CheckoutInProgressGuard::class);
         $pending = $guard->forTeacherGroup($this->version, $this->teacher(), $feeType);
         if ($pending !== null) {

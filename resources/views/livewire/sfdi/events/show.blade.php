@@ -402,7 +402,8 @@
                                 @if ($payment->paid_at)
                                     <span class="text-zinc-500"> — {{ $payment->paid_at->format('M j, Y') }}</span>
                                 @endif
-                                @if ($payment->reference_number)
+                                {{-- A school purchase order's number isn't the student's business. --}}
+                                @if ($payment->reference_number && $payment->getRawOriginal('payment_type') !== \App\Enums\PaymentType::PurchaseOrder->value)
                                     <div class="text-zinc-500">Ref: {{ $payment->reference_number }}</div>
                                 @endif
                             </div>
@@ -413,9 +414,11 @@
                                     \App\Enums\PaymentTransactionStatus::Failed => 'red',
                                     \App\Enums\PaymentTransactionStatus::Refunded => 'zinc',
                                     \App\Enums\PaymentTransactionStatus::Expired => 'zinc',
+                                    // The school's purchase order: the student just sees Paid.
+                                    \App\Enums\PaymentTransactionStatus::Promised => 'green',
                                 };
                             @endphp
-                            <flux:badge size="sm" :color="$statusColor">{{ $payment->status->label() }}</flux:badge>
+                            <flux:badge size="sm" :color="$statusColor">{{ $payment->status === \App\Enums\PaymentTransactionStatus::Promised ? 'Paid' : $payment->status->label() }}</flux:badge>
                         </div>
                     @endforeach
                 </div>

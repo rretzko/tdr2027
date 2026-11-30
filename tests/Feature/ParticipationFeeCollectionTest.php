@@ -752,3 +752,184 @@ test('the Participation Fees page validates the Record Check / Cash form', funct
 
     expect(TeacherFeeCollection::count())->toBe(0);
 });
+
+/**
+ * An Event Manager records a purchase order for the scenario's school and
+ * allocates it to the given students, one fee each.
+ *
+ * @param  list<Candidate>  $candidates
+ */
+function recordPurchaseOrder(ParticipationScenario $s, array $candidates, int $cents, string $poNumber = 'PO-1'): PaymentTransaction
+{
+    $s->teacher->schools()->syncWithoutDetaching([$s->school->id => ['is_active' => true, 'verified_at' => now()]]);
+    $founder = makeFounder();
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $s->version])
+        ->call('openPayment', $s->school->id, $s->teacher->id)
+        ->set('paymentFeeType', 'participation')
+        ->set('paymentType', 'purchase_order')
+        ->set('amount', number_format($cents / 100, 2, '.', ''))
+        ->set('referenceNumber', $poNumber)
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    $purchaseOrder = PaymentTransaction::where('reference_number', $poNumber)->sole();
+
+    Livewire::actingAs($founder)
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openAllocate', $purchaseOrder->id)
+        ->set('allocationAmounts', collect($candidates)->mapWithKeys(fn (Candidate $c): array => [$c->id => '30.00'])->all())
+        ->call('saveAllocations')
+        ->assertHasNoErrors();
+
+    return $purchaseOrder->refresh();
+}
+
+test('an Event Manager\'s purchase order stays outstanding until it is received', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    $purchaseOrder = recordPurchaseOrder($s, [$candidate], 3000);
+
+    expect($purchaseOrder->status)->toBe(PaymentTransactionStatus::Promised)
+        ->and($purchaseOrder->paid_at)->toBeNull();
+
+    $ledger = app(CandidateFeeLedger::class);
+    expect($ledger->balanceCents($s->version, $candidate, FeeType::Participation))->toBe(3000)
+        ->and($ledger->paidCents($candidate, FeeType::Participation))->toBe(0)
+        ->and($ledger->promisedCents($candidate, FeeType::Participation))->toBe(3000)
+        ->and(PaymentReconciliation::baseRows($s->version, null, FeeType::Participation)->first())
+        ->toMatchArray(['paidCents' => 0, 'balanceCents' => 3000, 'promisedCents' => 3000]);
+
+    Livewire::actingAs(makeFounder())
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->set('fee', 'participation')
+        ->assertSee('Purchase Orders on File')
+        ->assertSee('PO #PO-1')
+        ->assertSee('PO on file $30.00 (not yet received)');
+});
+
+test('a purchase order on file stops anyone paying the same fee online, and the student sees Paid', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    recordPurchaseOrder($s, [$candidate], 3000);
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(CandidateDetail::class, ['version' => $s->version, 'candidate' => $candidate])
+        ->assertDontSee('Pay Participation Fee')
+        ->assertSee('PO on file');
+
+    Livewire::actingAs($s->teacher->user)
+        ->test(ParticipationFees::class, ['version' => $s->version])
+        ->assertSee('PO on file')
+        ->assertSee('covered by a purchase order on file')
+        ->call('selectAllUnpaid')
+        ->assertSet('selectedCandidateIds', [])
+        ->set('selectedCandidateIds', [(string) $candidate->id])
+        ->call('payParticipation')
+        ->assertNoRedirect();
+
+    Livewire::actingAs($candidate->student->user)
+        ->test(SfdiShow::class, ['candidate' => $candidate])
+        ->assertSee('Paid in full')
+        ->assertDontSee('PO on file')
+        ->assertDontSee('PO-1')
+        ->call('payNow', 'participation')
+        ->assertNoRedirect();
+
+    expect($s->checkouts)->toHaveCount(0);
+});
+
+test('marking a purchase order received in full makes it paid', function () {
+    $s = new ParticipationScenario;
+    [$a, $b] = [$s->accepted(), $s->accepted()];
+    $purchaseOrder = recordPurchaseOrder($s, [$a, $b], 6000);
+
+    Livewire::actingAs(makeFounder())
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openReceive', $purchaseOrder->id)
+        ->assertSet('receivedAmount', '60.00')
+        ->set('receivedOn', '2026-11-20')
+        ->set('receivedCheckNumber', '5521')
+        ->call('saveReceive')
+        ->assertHasNoErrors()
+        ->assertDontSee('Purchase Orders on File');
+
+    $purchaseOrder->refresh();
+    $ledger = app(CandidateFeeLedger::class);
+    expect($purchaseOrder->status)->toBe(PaymentTransactionStatus::Completed)
+        ->and((string) $purchaseOrder->getRawOriginal('paid_at'))->toStartWith('2026-11-20')
+        ->and($purchaseOrder->comments)->toContain('check #5521')
+        ->and(PaymentTransaction::count())->toBe(1)
+        ->and($ledger->balanceCents($s->version, $a, FeeType::Participation))->toBe(0)
+        ->and($ledger->balanceCents($s->version, $b, FeeType::Participation))->toBe(0)
+        ->and($ledger->promisedCents($a, FeeType::Participation))->toBe(0);
+});
+
+test('a short check pays what arrived and leaves the rest of the purchase order outstanding', function () {
+    $s = new ParticipationScenario;
+    [$a, $b] = [$s->accepted(), $s->accepted()];
+    $purchaseOrder = recordPurchaseOrder($s, [$a, $b], 6000);
+
+    Livewire::actingAs(makeFounder())
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openReceive', $purchaseOrder->id)
+        ->set('receivedAmount', '45.00')
+        ->set('receivedCheckNumber', '9001')
+        ->call('saveReceive')
+        ->assertHasNoErrors();
+
+    $purchaseOrder->refresh();
+    $received = PaymentTransaction::where('status', PaymentTransactionStatus::Completed->value)->sole();
+    $ledger = app(CandidateFeeLedger::class);
+
+    expect($received->amount)->toBe(4500)
+        ->and($received->reference_number)->toBe('PO-1')
+        ->and($received->unallocatedAmount())->toBe(0)
+        ->and($purchaseOrder->status)->toBe(PaymentTransactionStatus::Promised)
+        ->and($purchaseOrder->amount)->toBe(1500)
+        ->and($purchaseOrder->unallocatedAmount())->toBe(0)
+        // The first student is paid; the second has $15 paid and $15 still on the PO.
+        ->and($ledger->balanceCents($s->version, $a, FeeType::Participation))->toBe(0)
+        ->and($ledger->balanceCents($s->version, $b, FeeType::Participation))->toBe(1500)
+        ->and($ledger->promisedCents($b, FeeType::Participation))->toBe(1500);
+});
+
+test('a purchase order cannot be received for more than is on file, or twice', function () {
+    $s = new ParticipationScenario;
+    $candidate = $s->accepted();
+    $purchaseOrder = recordPurchaseOrder($s, [$candidate], 3000);
+    $founder = makeFounder();
+
+    Livewire::actingAs($founder)
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openReceive', $purchaseOrder->id)
+        ->set('receivedAmount', '30.01')
+        ->call('saveReceive')
+        ->assertHasErrors(['receivedAmount']);
+
+    Livewire::actingAs($founder)
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openReceive', $purchaseOrder->id)
+        ->call('saveReceive');
+
+    Livewire::actingAs($founder)
+        ->test(PaymentReconciliation::class, ['version' => $s->version])
+        ->call('openReceive', $purchaseOrder->id)
+        ->assertStatus(422);
+});
+
+test('checks and cash an Event Manager records are still completed right away', function () {
+    $s = new ParticipationScenario;
+    $s->accepted();
+
+    Livewire::actingAs(makeFounder())
+        ->test(ParticipatingSchools::class, ['version' => $s->version])
+        ->call('openPayment', $s->school->id, $s->teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '30')
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    expect(PaymentTransaction::sole()->status)->toBe(PaymentTransactionStatus::Completed);
+});

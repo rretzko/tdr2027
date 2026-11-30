@@ -22,8 +22,10 @@ use App\Services\CandidateFeeCalculator;
 use App\Services\CandidateFeeLedger;
 use App\Services\FeeReconciliationService;
 use App\Services\PaymentAllocationService;
+use App\Services\PurchaseOrderService;
 use App\Services\VersionRoleAssignmentService;
 use Flux\Flux;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +68,16 @@ class PaymentReconciliation extends Component
     public string $refundCandidateId = '';
 
     public string $refundAmount = '';
+
+    /** The purchase order Mark received is open for. */
+    #[Locked]
+    public ?int $receivingTransactionId = null;
+
+    public string $receivedAmount = '';
+
+    public string $receivedOn = '';
+
+    public string $receivedCheckNumber = '';
 
     public ?int $allocatingTransactionId = null;
 
@@ -166,6 +178,62 @@ class PaymentReconciliation extends Component
      * roster. Compare VersionDashboard::openAllocate(), which is teacher-
      * scoped.
      */
+    /**
+     * Opens Mark received for a purchase order on file. Same reach as
+     * openAllocate(): any PO in the Version, within the report's counties.
+     */
+    public function openReceive(int $transactionId): void
+    {
+        $purchaseOrder = $this->purchaseOrderOnFile($transactionId);
+
+        $this->receivingTransactionId = $purchaseOrder->id;
+        $this->receivedAmount = number_format($purchaseOrder->amount / 100, 2, '.', '');
+        $this->receivedOn = now()->format('Y-m-d');
+        $this->receivedCheckNumber = '';
+        $this->resetErrorBag();
+        $this->modal('receive-purchase-order')->show();
+    }
+
+    public function saveReceive(PurchaseOrderService $purchaseOrders): void
+    {
+        abort_if($this->receivingTransactionId === null, 400);
+        $purchaseOrder = $this->purchaseOrderOnFile($this->receivingTransactionId);
+
+        $this->validate([
+            'receivedAmount' => ['required', 'numeric', 'min:0.01', 'max:'.number_format($purchaseOrder->amount / 100, 2, '.', '')],
+            'receivedOn' => ['required', 'date', 'before_or_equal:today'],
+            'receivedCheckNumber' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $receivedCents = (int) round(((float) $this->receivedAmount) * 100);
+        $purchaseOrders->receive($purchaseOrder, $receivedCents, Carbon::parse($this->receivedOn), $this->receivedCheckNumber, Auth::user());
+
+        $this->receivingTransactionId = null;
+        $this->modal('receive-purchase-order')->close();
+
+        $school = $purchaseOrder->school->name ?? 'the school';
+        $short = $purchaseOrder->amount - $receivedCents;
+        Flux::toast(
+            $short > 0
+                ? 'Recorded $'.number_format($receivedCents / 100, 2)." from {$school}. \$".number_format($short / 100, 2).' of the purchase order is still outstanding.'
+                : 'Recorded $'.number_format($receivedCents / 100, 2)." from {$school}. The purchase order is paid.",
+            variant: 'success',
+        );
+    }
+
+    private function purchaseOrderOnFile(int $transactionId): PaymentTransaction
+    {
+        $purchaseOrder = PaymentTransaction::where('id', $transactionId)
+            ->where('version_id', $this->version->id)
+            ->with('school')
+            ->firstOrFail();
+
+        abort_unless($this->withinReportScope($purchaseOrder->school?->county_id), 403);
+        abort_unless($purchaseOrder->isPromised(), 422, 'This purchase order has already been received.');
+
+        return $purchaseOrder;
+    }
+
     public function openAllocate(int $transactionId): void
     {
         $transaction = PaymentTransaction::where('id', $transactionId)
@@ -309,6 +377,7 @@ class PaymentReconciliation extends Component
         $versionTotals = self::versionTotals($allSchoolRows);
 
         $needsReconciliation = self::unreconciledTransactions($this->version, $this->reportCountyIds, $feeType);
+        $purchaseOrders = self::purchaseOrdersOnFile($this->version, $this->reportCountyIds, $feeType);
 
         $allocatingTransaction = $needsReconciliation->firstWhere('id', $this->allocatingTransactionId);
         $allocationCandidates = $this->allocationCandidates($allocatingTransaction);
@@ -331,6 +400,8 @@ class PaymentReconciliation extends Component
             'schoolRows' => $schoolRows,
             'versionTotals' => $versionTotals,
             'needsReconciliation' => $needsReconciliation,
+            'purchaseOrders' => $purchaseOrders,
+            'receivingPurchaseOrder' => $purchaseOrders->firstWhere('id', $this->receivingTransactionId),
             'allocatingTransaction' => $allocatingTransaction,
             'allocationCandidates' => $allocationCandidates,
             'paymentDetailsRow' => $paymentDetailsRow,
@@ -461,6 +532,15 @@ class PaymentReconciliation extends Component
         // A hint only: what teachers recorded collecting from students
         // (TeacherFeeCollection). Not money the Version received, so it is
         // never part of paid or balance (docs/plans/teacher-fee-collections.md).
+        // Also a hint only: purchase orders on file, allocated to these
+        // students but not yet received.
+        $promisedByCandidateId = PaymentAllocation::whereIn('candidate_id', $feeEligibleCandidates->pluck('id'))
+            ->whereHas('paymentTransaction', fn ($q) => $q->where('status', PaymentTransactionStatus::Promised->value)
+                ->when($feeType !== null, fn ($fee) => $fee->where(PaymentTransaction::paysFee($feeType))))
+            ->get()
+            ->groupBy('candidate_id')
+            ->map(fn (Collection $g): int => (int) $g->sum('amount'));
+
         $collectedByCandidateId = TeacherFeeCollection::whereIn('candidate_id', $feeEligibleCandidates->pluck('id'))
             ->when($feeType !== null, fn ($q) => $q->where('fee_type', $feeType->value))
             ->get()
@@ -478,7 +558,7 @@ class PaymentReconciliation extends Component
 
         return $feeEligibleCandidates
             ->groupBy('school_id')
-            ->map(function (Collection $group) use ($dueForCandidate, $waivedForCandidate, $paidByCandidateId, $collectedByCandidateId, $owes): array {
+            ->map(function (Collection $group) use ($dueForCandidate, $waivedForCandidate, $paidByCandidateId, $collectedByCandidateId, $promisedByCandidateId, $owes): array {
                 $first = $group->first();
                 $owing = $group->filter($owes);
                 $dueCents = $owing->sum($dueForCandidate);
@@ -502,6 +582,7 @@ class PaymentReconciliation extends Component
                     'paidCents' => $paidCents,
                     'balanceCents' => $dueCents - $paidCents,
                     'collectedCents' => (int) $group->sum(fn (Candidate $c): int => $collectedByCandidateId->get($c->id, 0)),
+                    'promisedCents' => (int) $group->sum(fn (Candidate $c): int => $promisedByCandidateId->get($c->id, 0)),
                 ];
             })
             // A school with only not-yet-registered candidates is shown only
@@ -572,11 +653,31 @@ class PaymentReconciliation extends Component
     public static function unreconciledTransactions(Version $version, ?array $countyIds, ?FeeType $feeType = null): Collection
     {
         return PaymentTransaction::where('version_id', $version->id)
-            ->where('status', PaymentTransactionStatus::Completed->value)
+            ->whereIn('status', [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Promised->value])
             ->when($feeType !== null, fn ($query) => $query->where(PaymentTransaction::paysFee($feeType)))
             ->with(['allocations', 'school', 'payerTeacher.user'])
             ->get()
             ->filter(fn (PaymentTransaction $t): bool => $t->needsReconciliation())
+            ->filter(fn (PaymentTransaction $t): bool => $countyIds === null || in_array($t->school?->county_id, $countyIds, true))
+            ->values();
+    }
+
+    /**
+     * Purchase orders still outstanding (Promised), oldest first, within the
+     * report's counties.
+     *
+     * @param  list<int>|null  $countyIds
+     * @return Collection<int, PaymentTransaction>
+     */
+    public static function purchaseOrdersOnFile(Version $version, ?array $countyIds, ?FeeType $feeType = null): Collection
+    {
+        return PaymentTransaction::where('version_id', $version->id)
+            ->where('status', PaymentTransactionStatus::Promised->value)
+            ->when($feeType !== null, fn ($query) => $query->where(PaymentTransaction::paysFee($feeType)))
+            ->with(['allocations', 'school', 'payerTeacher.user'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
             ->filter(fn (PaymentTransaction $t): bool => $countyIds === null || in_array($t->school?->county_id, $countyIds, true))
             ->values();
     }

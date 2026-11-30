@@ -108,9 +108,37 @@ final class CandidateFeeLedger
                 ->where('source', PaymentSource::CandidateEpayment->value)
                 ->where(PaymentTransaction::paysFee($feeType)))
             ->sum('amount');
-        $viaTeacherOrSchool = $this->paidCents($candidate, $feeType) - $ownEpayments;
+        // A purchase order on file counts for the student: the school has it
+        // covered (docs/plans/purchase-orders-promised.md).
+        $viaTeacherOrSchool = $this->paidCents($candidate, $feeType) - $ownEpayments + $this->promisedCents($candidate, $feeType);
 
         return $ownEpayments + max($this->collectedCents($candidate, $feeType), $viaTeacherOrSchool);
+    }
+
+    /**
+     * Purchase-order money on file for this fee (Promised allocations): the
+     * school's promise, not money received. Never part of paidCents(), but
+     * it blocks paying the same fee online.
+     */
+    public function promisedCents(Candidate $candidate, FeeType $feeType): int
+    {
+        return $this->promisedByCandidate([$candidate->id], $feeType)->get($candidate->id, 0);
+    }
+
+    /**
+     * @param  iterable<int, int>  $candidateIds
+     * @return Collection<int, int> candidate_id => cents
+     */
+    public function promisedByCandidate(iterable $candidateIds, FeeType $feeType): Collection
+    {
+        return PaymentAllocation::query()
+            ->whereIn('candidate_id', collect($candidateIds)->all())
+            ->whereHas('paymentTransaction', fn ($query) => $query
+                ->where('status', PaymentTransactionStatus::Promised->value)
+                ->where(PaymentTransaction::paysFee($feeType)))
+            ->get()
+            ->groupBy('candidate_id')
+            ->map(fn (Collection $allocations): int => (int) $allocations->sum('amount'));
     }
 
     /**
