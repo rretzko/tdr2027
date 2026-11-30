@@ -476,18 +476,16 @@ Registration Manager guide: their pages are in the Event Manager Guide, §16.
 After any guide change:
 
 1. **Edit the Markdown** in `docs/user-guides/` on a `docs/*` branch.
-2. **Rebuild the PDF.** Put the Markdown into the previous build's styled HTML
-   and print it with headless Edge:
-   `msedge.exe --headless --disable-gpu --no-pdf-header-footer
-   --virtual-time-budget=10000 --print-to-pdf=<out.pdf> file:///<guide>.html`.
-   Don't use the browser's Print dialog; it adds blank pages at the end. The
-   build script isn't in the repo, so ask Claude Code to rebuild it the same way.
-3. **Check it.** Compare the new HTML with the last build: only the edited
-   paragraphs should differ. Look at every page and the page count.
-4. **Rebuild the Word copy** (`teacher-guide.docx`, `student-guide.docx`), using
-   `student-guide.docx` as the style template.
-5. **Commit** the `.md`, `.pdf` and `.docx` files together.
-6. **Upload**, which is the step that publishes it:
+2. **Rebuild** with `python docs/user-guides/build/build.py <guide>` (see its
+   README; needs Edge and `pip install pymupdf python-docx`). It prints the PDF
+   with headless Edge and, for the Teacher and Student guides, rebuilds the
+   Word copy. Don't use the browser's Print dialog; it adds blank pages at the
+   end.
+3. **Check it.** The script prints the diff against the last build: only the
+   edited paragraphs should appear. Look at every page in
+   `docs/user-guides/build/previews/` and at the page count.
+4. **Commit** the `.md`, `.pdf`, `.docx` and `build/templates/` files together.
+5. **Upload**, which is the step that publishes it:
 
    ```bash
    aws s3 cp docs/user-guides/<guide>.pdf s3://auditionsuite-production/tutorials/user-guides/<guide>.pdf --content-type application/pdf
