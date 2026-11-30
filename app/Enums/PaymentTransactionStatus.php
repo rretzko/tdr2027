@@ -20,6 +20,11 @@ enum PaymentTransactionStatus: string
     // Pending forever. See ExpireAbandonedPaymentTransactions.
     case Expired = 'expired';
 
+    // A purchase order an Event Manager recorded: a school's promise to pay,
+    // not money received. Never counts as paid until marked received
+    // (docs/plans/purchase-orders-promised.md).
+    case Promised = 'promised';
+
     public function label(): string
     {
         return match ($this) {
@@ -28,6 +33,7 @@ enum PaymentTransactionStatus: string
             self::Failed => 'Failed',
             self::Refunded => 'Refunded',
             self::Expired => 'Expired',
+            self::Promised => 'PO on file',
         };
     }
 }

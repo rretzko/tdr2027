@@ -32,6 +32,14 @@
         @endforeach
     </div>
 
+    @if ($totals['promisedCents'] > 0)
+        <flux:callout variant="secondary" icon="document-text" class="mb-4">
+            <flux:callout.text>
+                {{ $money($totals['promisedCents']) }} is covered by a purchase order on file. Those students stay outstanding until the Event Manager receives the school's check, and can't be paid for online meanwhile.
+            </flux:callout.text>
+        </flux:callout>
+    @endif
+
     @if ($unallocatedCents > 0)
         <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4">
             <flux:callout.text>
@@ -95,7 +103,7 @@
                 <flux:card size="sm" wire:key="card-{{ $candidate->id }}">
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex items-start gap-2">
-                            @if ($showPay && $row['balanceCents'] > 0 && $row['pendingCents'] === 0)
+                            @if ($showPay && $row['balanceCents'] > 0 && $row['pendingCents'] === 0 && $row['promisedCents'] === 0)
                                 <flux:checkbox wire:model="selectedCandidateIds" value="{{ $candidate->id }}" :disabled="! $canPay" class="mt-1" />
                             @endif
                             <div>
@@ -131,7 +139,7 @@
                     @php $candidate = $row['candidate']; @endphp
                     <flux:table.row wire:key="row-{{ $candidate->id }}">
                         <flux:table.cell>
-                            @if ($showPay && $row['balanceCents'] > 0 && $row['pendingCents'] === 0)
+                            @if ($showPay && $row['balanceCents'] > 0 && $row['pendingCents'] === 0 && $row['promisedCents'] === 0)
                                 <flux:checkbox wire:model="selectedCandidateIds" value="{{ $candidate->id }}" :disabled="! $canPay" />
                             @endif
                         </flux:table.cell>
@@ -176,7 +184,7 @@
                 <flux:card size="sm" wire:key="reg-{{ $candidate->id }}">
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
-                            @if ($showPay && $row['pendingCents'] === 0)
+                            @if ($showPay && $row['pendingCents'] === 0 && $row['promisedCents'] === 0)
                                 <flux:checkbox wire:model="selectedRegistrationIds" value="{{ $candidate->id }}" :disabled="! $canPay" />
                             @endif
                             <a href="{{ route('registrations.candidate', [$version, $candidate]) }}" wire:navigate class="font-medium hover:underline">{{ $candidate->student->user->sort_name }}</a>

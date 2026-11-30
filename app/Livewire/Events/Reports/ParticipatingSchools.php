@@ -153,6 +153,8 @@ class ParticipatingSchools extends Component
             'comments' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $isPurchaseOrder = $validated['paymentType'] === PaymentType::PurchaseOrder->value;
+
         // A lump-sum, school/teacher-level payment — genuinely not tied to
         // any specific candidate (that's the whole "haphazard" problem this
         // schema fixes, epayment-integration.md §1.1), so it's created with
@@ -167,17 +169,24 @@ class ParticipatingSchools extends Component
             'payer_teacher_id' => $this->paymentTeacherId,
             'school_id' => $this->paymentSchoolId,
             'amount' => (int) round(((float) $validated['amount']) * 100),
-            'status' => PaymentTransactionStatus::Completed,
+            // A purchase order is a promise, not money: it stays outstanding
+            // until marked received (docs/plans/purchase-orders-promised.md).
+            'status' => $isPurchaseOrder ? PaymentTransactionStatus::Promised : PaymentTransactionStatus::Completed,
             'payment_type' => $validated['paymentType'],
             'reference_number' => $validated['referenceNumber'] !== null && $validated['referenceNumber'] !== '' ? $validated['referenceNumber'] : null,
             'comments' => $validated['comments'] !== null && $validated['comments'] !== '' ? $validated['comments'] : null,
             'recorded_by_user_id' => Auth::id(),
-            'paid_at' => now(),
+            'paid_at' => $isPurchaseOrder ? null : now(),
         ]);
 
         $this->modal('payment-form')->close();
 
-        Flux::toast('Payment recorded. Allocate it to specific candidates for it to count toward their balance.', variant: 'success');
+        Flux::toast(
+            $isPurchaseOrder
+                ? 'Purchase order recorded. It stays outstanding until you mark it received on Payment Reconciliation.'
+                : 'Payment recorded. Allocate it to specific candidates for it to count toward their balance.',
+            variant: 'success',
+        );
     }
 
     /**

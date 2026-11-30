@@ -132,7 +132,14 @@ class PaymentTransaction extends Model
         // getRawOriginal(), not the magic-cast property — Larastan can't
         // infer the enum cast through this model's method-based casts()
         // return (cataloged PHPStan-quirks memory).
-        return $this->getRawOriginal('status') === PaymentTransactionStatus::Completed->value;
+        // A purchase order (Promised) may be tied to the students it covers;
+        // its allocations still never count as paid until it's received.
+        return in_array($this->getRawOriginal('status'), [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Promised->value], true);
+    }
+
+    public function isPromised(): bool
+    {
+        return $this->getRawOriginal('status') === PaymentTransactionStatus::Promised->value;
     }
 
     public function needsReconciliation(): bool

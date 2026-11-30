@@ -117,7 +117,7 @@ class ProcessPaymentWebhookJob implements ShouldQueue
             // own timeout guess, not a vendor confirmation, so a webhook
             // that does eventually arrive (unlikely, but not impossible)
             // still overrides it. See ExpireAbandonedPaymentTransactions.
-            PaymentTransactionStatus::Pending, PaymentTransactionStatus::Expired => 0,
+            PaymentTransactionStatus::Pending, PaymentTransactionStatus::Expired, PaymentTransactionStatus::Promised => 0,
             PaymentTransactionStatus::Failed, PaymentTransactionStatus::Completed => 1,
             PaymentTransactionStatus::Refunded => 2,
         };
