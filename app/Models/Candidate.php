@@ -162,6 +162,17 @@ class Candidate extends Model
     }
 
     /**
+     * The teacher's internal record of fee money collected from (or refunded
+     * to) this student. Never Version money; see TeacherFeeCollection.
+     *
+     * @return HasMany<TeacherFeeCollection, $this>
+     */
+    public function teacherFeeCollections(): HasMany
+    {
+        return $this->hasMany(TeacherFeeCollection::class);
+    }
+
+    /**
      * @return HasMany<CandidateFeeWaiver, $this>
      */
     public function feeWaivers(): HasMany

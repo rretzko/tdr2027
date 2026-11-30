@@ -1,6 +1,7 @@
 # Teacher fee collections
 
-Status: **Plan approved, in progress** (2026-11-30)
+Status: **Built on `feature/teacher-fee-collections`, not merged** (2026-11-30).
+Prod needs migration `2026_11_30_000001_create_teacher_fee_collections_table` run by hand.
 
 ## Problem
 
@@ -39,11 +40,24 @@ Effects:
 | Balance | Met by | Used by |
 |---|---|---|
 | **Version balance** (what the school/teacher owes the event) | `payment_allocations` on completed transactions (unchanged) | Payment Reconciliation, Participating Schools, scorecard, data downloads, analytics, Pay buttons' due amounts, group checkout, `CheckoutInProgressGuard` |
-| **Student balance** (what the student still owes anyone) | Version payments **plus** teacher collections | Student portal (Sfdi Events Show): "Paid", Pay Now visibility; teacher's "who still owes me" view |
+| **Student balance** (what the student still owes anyone) | See below | Student portal (Sfdi Events Show): "Paid", Pay Now visibility |
 
-`CandidateFeeLedger` keeps its current meaning (Version balance). Add
-student-balance methods, e.g. `collectedCents()` and `studentBalanceCents()`,
-rather than changing what `paidCents()` means.
+`CandidateFeeLedger` keeps its current meaning (Version balance). Added
+`collectedCents()`, `collectedByCandidate()`, `studentPaidCents()` and
+`studentBalanceCents()` rather than changing what `paidCents()` means.
+
+**No double counting.** A check the teacher collects and then pays the event
+for is the same dollars twice. So the student has paid:
+
+    their own e-payments (source = candidate_epayment)
+      + max(teacher collections, other Version money: teacher e-payments and Event Manager entries)
+
+| Case | Student paid |
+|---|---|
+| Collect $30, then pay the event $30 | $30 |
+| Collect $30, not yet forwarded | $30 |
+| School pays $30, nothing collected | $30 |
+| $15 own e-payment + $15 check to teacher | $30 |
 
 ## Data model
 
@@ -52,10 +66,8 @@ New table `teacher_fee_collections` (model `TeacherFeeCollection`):
 | column | notes |
 |---|---|
 | id | |
-| version_id | |
-| candidate_id | |
+| candidate_id | cascade on delete; moved by StudentMergeService |
 | teacher_id | collector (the acting teacher) |
-| school_id | candidate's school at the time |
 | fee_type | registration / participation / housing (`FeeType`) |
 | payment_type | check / cash / other / refund (`PaymentType` subset; no PO, since a PO isn't student money) |
 | amount | signed cents; a refund is stored negative, like today's manual refunds |
@@ -64,6 +76,8 @@ New table `teacher_fee_collections` (model `TeacherFeeCollection`):
 | paid_at | date |
 | recorded_by_user_id | |
 | timestamps | |
+
+No `version_id`/`school_id`: both come from the candidate.
 
 A separate table, not a flag on `payment_transactions`, so the ~20 existing
 `payment_allocations` readers stay correct as Version money without changes.
@@ -107,6 +121,11 @@ Prod: the migration must be run by hand (no migrate deploy hook).
   Reconciliation, Participating Schools, scorecard, data downloads or analytics.
 - Manual refunds on Payment Reconciliation (`PaymentReconciliation.php:253`)
   stay as they are. They're event-side refunds.
+
+### Estimate form (`EstimateFormData`)
+- Found while checking consistency: "ePayments" summed completed payments for
+  every fee against a Registration-only subtotal. Now Registration only, like
+  the weekly update and reconciliation. Collections were never included.
 
 ### Unchanged on purpose
 - Existing manual `payment_transactions` rows recorded by teachers keep counting

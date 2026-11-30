@@ -346,7 +346,7 @@
             @endif
 
             <div class="flex items-center justify-between mb-2">
-                <flux:heading size="xs" class="text-zinc-500">Payment History</flux:heading>
+                <flux:heading size="xs" class="text-zinc-500">Paid to the Event</flux:heading>
                 <div class="flex items-center gap-2">
                     {{-- Registration is mutually exclusive with the other
                          two by timing (see FeeType), but participation and
@@ -379,7 +379,7 @@
 
             @if ($registrationFeeDue || $participationFeeDue || $housingFeeDue)
                 <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400 mb-2">
-                    Pay online, or record a check or cash payment you collected.
+                    Pay the event online, or record a check or cash payment a student gave you.
                 </flux:text>
             @endif
 
@@ -421,7 +421,35 @@
                     @endforeach
                 </div>
             @else
-                <flux:text size="sm" class="text-zinc-500">No payments recorded yet.</flux:text>
+                <flux:text size="sm" class="text-zinc-500">No payments to the event yet.</flux:text>
+            @endif
+
+            {{-- The teacher's own record of money students handed them: never
+                 counted as paid to the event (docs/plans/teacher-fee-collections.md). --}}
+            <flux:heading size="xs" class="text-zinc-500 mt-4 mb-2">Collected by You</flux:heading>
+            @if ($candidateCollections->isNotEmpty())
+                <div class="space-y-2">
+                    @foreach ($candidateCollections as $collection)
+                        <div wire:key="collection-{{ $collection->id }}" class="flex items-center justify-between text-sm border-b border-zinc-100 dark:border-zinc-800 pb-2 last:border-0 last:pb-0">
+                            <div>
+                                <span class="font-medium">{{ $collection->amount < 0 ? '-' : '' }}${{ number_format(abs($collection->amount) / 100, 2) }}</span>
+                                <span class="text-zinc-500"> — {{ $collection->payment_type->label() }}, {{ $collection->fee_type->label() }}, {{ $collection->paid_at->format('M j, Y') }}</span>
+                                @if ($collection->reference_number)
+                                    <div class="text-zinc-500">Ref: {{ $collection->reference_number }}</div>
+                                @endif
+                                @if ($collection->comments)
+                                    <div class="text-zinc-500">{{ $collection->comments }}</div>
+                                @endif
+                                @if ($collection->teacher_id !== auth()->user()->teacher?->id)
+                                    <div class="text-zinc-500">Recorded by {{ $collection->teacher->user->name }}</div>
+                                @endif
+                            </div>
+                            <flux:button size="xs" variant="ghost" icon="trash" wire:click="deleteCollection({{ $collection->id }})" wire:confirm="Remove this entry from your records?" aria-label="Remove entry" />
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <flux:text size="sm" class="text-zinc-500">Nothing recorded. Use Record Check / Cash when a student hands you a payment.</flux:text>
             @endif
         </flux:card>
 
@@ -778,13 +806,15 @@
         </flux:modal>
     @endif
 
-    {{-- Record Payment modal — manual entry (check/PO/cash/other) only; a real electronic payment goes through Pay Now --}}
+    {{-- Record Check / Cash modal: the teacher's own record of money a student
+         handed them (TeacherFeeCollection). It isn't paid to the event; that
+         happens through Pay Now or the school's payment to the Event Manager. --}}
     <flux:modal name="record-payment" class="w-full max-w-md">
         <div class="space-y-6">
-            <flux:heading>Record Payment</flux:heading>
+            <flux:heading>Record Check / Cash</flux:heading>
             <flux:callout variant="warning" icon="exclamation-triangle">
                 <flux:callout.text>
-                    This records a manual entry only — it does not process a live payment.
+                    This is your own record of money the student gave you (or you gave back). It doesn't count as paid to the event until you pay the event online or send the school's payment to the Event Manager.
                 </flux:callout.text>
             </flux:callout>
 
@@ -801,11 +831,9 @@
             <flux:field>
                 <flux:label>Payment Type</flux:label>
                 <flux:select wire:model="payment_type" placeholder="Select a payment type...">
-                    <flux:select.option value="check">Check</flux:select.option>
-                    <flux:select.option value="purchase_order">Purchase Order</flux:select.option>
-                    <flux:select.option value="cash">Cash</flux:select.option>
-                    <flux:select.option value="other">Other</flux:select.option>
-                    <flux:select.option value="refund">Refund</flux:select.option>
+                    @foreach (\App\Models\TeacherFeeCollection::PAYMENT_TYPES as $collectionType)
+                        <flux:select.option value="{{ $collectionType->value }}">{{ $collectionType === \App\Enums\PaymentType::Refund ? 'Refund (given back to the student)' : $collectionType->label() }}</flux:select.option>
+                    @endforeach
                 </flux:select>
                 <flux:error name="payment_type" />
             </flux:field>
@@ -825,7 +853,7 @@
 
             <flux:field>
                 <flux:label>Reference Number (optional)</flux:label>
-                <flux:input wire:model="payment_reference_number" placeholder="e.g. confirmation #" />
+                <flux:input wire:model="payment_reference_number" placeholder="e.g. check #" />
                 <flux:error name="payment_reference_number" />
             </flux:field>
 

@@ -12,8 +12,6 @@ use App\Enums\CandidateStatus;
 use App\Enums\CandidateUploadStatus;
 use App\Enums\EmergencyContactRelationship;
 use App\Enums\FeeType;
-use App\Enums\PaymentSource;
-use App\Enums\PaymentTransactionStatus;
 use App\Enums\PaymentType;
 use App\Enums\PitchFileVisibility;
 use App\Enums\UploadType;
@@ -22,10 +20,10 @@ use App\Exceptions\VoicePartChangeRefusedException;
 use App\Models\Candidate;
 use App\Models\CandidateUploadFile;
 use App\Models\EmergencyContact;
-use App\Models\PaymentAllocation;
 use App\Models\PaymentTransaction;
 use App\Models\Recording;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use App\Models\VersionApplication;
 use App\Models\VersionInvitation;
@@ -885,63 +883,79 @@ class CandidateDetail extends Component
     }
 
     /**
-     * Manual entry only (check/PO/cash/other) — a real electronic payment
-     * goes through payNow() instead. Writes payment_transactions
-     * (source=manual) plus an auto-created 100%-allocated payment_allocations
-     * row for this one Candidate, per epayment-integration.md §1.1. Not
-     * gated on e-payment being configured at all — recording a manually
-     * collected payment is independent of whether electronic payment exists
-     * for this Version.
+     * The teacher's own record of fee money a student handed them (check,
+     * cash, other) or that they handed back (refund). Internal only: it is
+     * NOT money the Version received, so it never touches payment_transactions
+     * or any Version balance. It only counts toward what the student still
+     * owes (docs/plans/teacher-fee-collections.md). Money the Version received
+     * is recorded on Event Manager pages, or arrives through Pay Now.
      */
     public function savePayment(): void
     {
-        $modalPaymentTypes = [PaymentType::Check->value, PaymentType::PurchaseOrder->value, PaymentType::Cash->value, PaymentType::Other->value, PaymentType::Refund->value];
-
         $validated = $this->validate([
             'payment_fee_type' => ['required', Rule::enum(FeeType::class)],
-            'payment_type' => ['required', 'string', Rule::in($modalPaymentTypes)],
+            'payment_type' => ['required', 'string', Rule::in(array_map(fn (PaymentType $type): string => $type->value, TeacherFeeCollection::PAYMENT_TYPES))],
             'payment_amount' => ['required', 'numeric', 'min:0.01', 'max:99999.99'],
             'payment_reference_number' => ['nullable', 'string', 'max:255'],
             'payment_comments' => ['nullable', 'string', 'max:1000'],
             'payment_paid_at' => ['required', 'date', 'before_or_equal:today'],
         ]);
 
-        // The form always collects a positive amount — a refund is stored as
-        // a negative amount so it nets against the candidate's paid total
-        // (see the balance-due math in render()) rather than needing its own
-        // sign-aware bookkeeping everywhere else.
+        // The form always collects a positive amount; a refund is stored
+        // negative so it nets against what was collected.
         $amountCents = (int) round(((float) $this->payment_amount) * 100);
         if ($validated['payment_type'] === PaymentType::Refund->value) {
             $amountCents = -$amountCents;
         }
 
-        $transaction = PaymentTransaction::create([
-            'version_id' => $this->version->id,
-            'source' => PaymentSource::Manual,
-            // Without this the payment is invisible to every per-fee total.
-            'fee_type' => FeeType::from($validated['payment_fee_type']),
-            'payer_teacher_id' => $this->teacher()->id,
-            'school_id' => $this->candidate->school_id,
-            'amount' => $amountCents,
-            'status' => PaymentTransactionStatus::Completed,
+        TeacherFeeCollection::create([
+            'candidate_id' => $this->candidate->id,
+            'teacher_id' => $this->teacher()->id,
+            'fee_type' => $validated['payment_fee_type'],
             'payment_type' => $validated['payment_type'],
+            'amount' => $amountCents,
             'reference_number' => $this->payment_reference_number !== '' ? $this->payment_reference_number : null,
             'comments' => $this->payment_comments !== '' ? $this->payment_comments : null,
-            'recorded_by_user_id' => Auth::id(),
             'paid_at' => $this->payment_paid_at,
-        ]);
-
-        PaymentAllocation::create([
-            'payment_transaction_id' => $transaction->id,
-            'candidate_id' => $this->candidate->id,
-            'amount' => $amountCents,
-            'allocated_by_user_id' => Auth::id(),
-            'allocated_at' => now(),
+            'recorded_by_user_id' => Auth::id(),
         ]);
 
         $this->modal('record-payment')->close();
 
-        Flux::toast('Payment recorded.', variant: 'success');
+        $type = PaymentType::from($validated['payment_type']);
+        $amount = '$'.number_format(abs($amountCents) / 100, 2);
+        $name = $this->candidate->student->user->first_name;
+
+        Flux::toast(
+            $type === PaymentType::Refund
+                ? "Recorded a {$amount} refund to {$name}."
+                : "Recorded {$name}'s {$amount} ".mb_strtolower($type->label()).'.',
+            variant: 'success',
+        );
+    }
+
+    /**
+     * Removes a collection the acting teacher recorded by mistake. Always
+     * offered; a co-teacher's entry is refused with an explanation rather
+     * than hidden.
+     */
+    public function deleteCollection(int $collectionId): void
+    {
+        $collection = TeacherFeeCollection::where('candidate_id', $this->candidate->id)->find($collectionId);
+
+        if ($collection === null) {
+            return;
+        }
+
+        if ($collection->teacher_id !== $this->teacher()->id) {
+            Flux::toast('Only the teacher who recorded this entry can remove it.', variant: 'danger');
+
+            return;
+        }
+
+        $collection->delete();
+
+        Flux::toast('Entry removed.', variant: 'success');
     }
 
     public function refreshStatus(CandidateService $candidates): void
@@ -1029,6 +1043,11 @@ class CandidateDetail extends Component
                         && $feeCalculator->configuredFeeCents($this->version, $type) > 0,
                 ),
             )),
+            'candidateCollections' => TeacherFeeCollection::where('candidate_id', $this->candidate->id)
+                ->with('teacher.user')
+                ->orderByDesc('paid_at')
+                ->orderByDesc('id')
+                ->get(),
             'candidatePayments' => PaymentTransaction::whereHas(
                 'allocations',
                 fn ($q) => $q->where('candidate_id', $this->candidate->id),

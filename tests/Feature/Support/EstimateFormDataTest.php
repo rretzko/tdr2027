@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Enums\FeeType;
+use App\Enums\PaymentSource;
+use App\Enums\PaymentTransactionStatus;
 use App\Models\Candidate;
 use App\Models\CandidateFeeWaiver;
+use App\Models\PaymentAllocation;
+use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionFee;
@@ -148,4 +154,31 @@ test('a registration waiver adds nothing to the running fee total or subtotal', 
     ])
         ->and($data->feeSubtotalCents)->toBe(6000)
         ->and($data->balanceDueCents)->toBe(6000);
+});
+
+test('ePayments counts only Registration-fee money the event received', function () {
+    ['teacher' => $teacher, 'version' => $version, 'school' => $school] = makeEstimateFormDataScenario();
+    makeEstimateFormCandidate($version, $school, $teacher, makeEstimateFormVoicePartIds()['lower'], 'Epaytest-A');
+    $candidate = Candidate::whereHas('student.user', fn ($q) => $q->where('last_name', 'Epaytest-A'))->sole();
+
+    foreach ([[FeeType::Registration, 3000], [FeeType::Housing, 5000]] as [$fee, $cents]) {
+        $transaction = PaymentTransaction::create([
+            'version_id' => $version->id,
+            'source' => PaymentSource::CandidateEpayment,
+            'school_id' => $school->id,
+            'amount' => $cents,
+            'status' => PaymentTransactionStatus::Completed,
+            'fee_type' => $fee,
+            'paid_at' => now(),
+        ]);
+        PaymentAllocation::create(['payment_transaction_id' => $transaction->id, 'candidate_id' => $candidate->id, 'amount' => $cents, 'allocated_at' => now()]);
+    }
+
+    // A teacher's own collection is never event money either.
+    TeacherFeeCollection::factory()->forFeeType(FeeType::Registration)->create(['candidate_id' => $candidate->id, 'teacher_id' => $teacher->id]);
+
+    $data = EstimateFormData::build($version, $school, $teacher, app(MailToAddressResolver::class));
+
+    expect($data->ePaymentsCents)->toBe(3000)
+        ->and($data->balanceDueCents)->toBe(0);
 });

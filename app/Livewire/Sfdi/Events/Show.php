@@ -18,6 +18,7 @@ use App\Models\Candidate;
 use App\Models\CandidateUploadFile;
 use App\Models\PaymentTransaction;
 use App\Models\Recording;
+use App\Models\TeacherFeeCollection;
 use App\Models\Version;
 use App\Models\VersionApplication;
 use App\Models\VersionInvitation;
@@ -820,7 +821,9 @@ class Show extends Component
             'ensemble' => $this->candidate->acceptedEnsemble?->name,
             'waived' => $this->candidate->hasFeeWaived(FeeType::Participation),
             'dueCents' => $ledger->dueCents($this->version, $this->candidate, FeeType::Participation),
-            'paidCents' => $ledger->paidCents($this->candidate, FeeType::Participation),
+            // What the student has paid anyone: the event, or their teacher
+            // (docs/plans/teacher-fee-collections.md). The student just sees "Paid".
+            'paidCents' => $ledger->studentPaidCents($this->candidate, FeeType::Participation),
             'optedIn' => $optedIn,
             'opensAt' => $this->version->participationFeeWindowIsOpen() ? null : $date?->start_at,
             'closesAt' => $date?->end_at,
@@ -851,7 +854,7 @@ class Show extends Component
      * drift no differently than any other Livewire-component duplication in
      * this codebase (e.g. isLocked()'s own status-cast comment).
      *
-     * @return array{registrationFeeDue: bool, participationFeeDue: bool, housingFeeDue: bool, confirmingFeeTypes: list<string>, overpaymentCents: int, waivedFeeLabels: list<string>, candidatePayments: Collection<int, PaymentTransaction>, participation: array{ensemble: string|null, waived: bool, dueCents: int, paidCents: int, optedIn: bool, opensAt: CarbonInterface|null, closesAt: CarbonInterface|null, windowClosed: bool}|null}
+     * @return array{registrationFeeDue: bool, participationFeeDue: bool, housingFeeDue: bool, confirmingFeeTypes: list<string>, overpaymentCents: int, waivedFeeLabels: list<string>, candidatePayments: Collection<int, PaymentTransaction>, candidateCollections: Collection<int, TeacherFeeCollection>, participation: array{ensemble: string|null, waived: bool, dueCents: int, paidCents: int, optedIn: bool, opensAt: CarbonInterface|null, closesAt: CarbonInterface|null, windowClosed: bool}|null}
      */
     private function paymentView(): array
     {
@@ -864,9 +867,12 @@ class Show extends Component
         // Net of per-student fee waivers — see CandidateFeeCalculator.
         $feeCalculator = app(CandidateFeeCalculator::class);
         $ledger = app(CandidateFeeLedger::class);
+        // The student's own balance: money handed to their teacher counts,
+        // so they aren't offered Pay Now for a fee they already paid
+        // (docs/plans/teacher-fee-collections.md).
         $owed = fn (FeeType $type): bool => $epaymentOptedIn
             && in_array($candidateStatus, $this->version->feePayableStates($type), true)
-            && $ledger->balanceCents($this->version, $this->candidate, $type) > 0;
+            && $ledger->studentBalanceCents($this->version, $this->candidate, $type) > 0;
 
         $registrationFeeDue = $this->version->registrationFeePayableByStudent() && $owed(FeeType::Registration);
         $participationFeeDue = $this->version->participationFeePayableOnline() && $owed(FeeType::Participation);
@@ -905,6 +911,11 @@ class Show extends Component
                 fn ($q) => $q->where('candidate_id', $this->candidate->id),
             )->with(['allocations' => fn ($q) => $q->where('candidate_id', $this->candidate->id)])
                 ->orderByDesc('paid_at')
+                ->get(),
+            // Shown to the student as plain "Paid" lines, never who collected it.
+            'candidateCollections' => TeacherFeeCollection::where('candidate_id', $this->candidate->id)
+                ->orderByDesc('paid_at')
+                ->orderByDesc('id')
                 ->get(),
         ];
     }

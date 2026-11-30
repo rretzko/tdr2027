@@ -63,11 +63,14 @@ No dates have been published yet.
 @else
 | Due ({{ $update->registeredStudents }} registered × Registration Fee) | {{ $update::dollars($update->dueCents) }} |
 @endif
-| Paid | {{ $update::dollars($update->paidCents) }} |
+| Paid to the event | {{ $update::dollars($update->paidCents) }} |
 @if ($update->balanceDueCents() < 0)
 | **Credit** | **{{ $update::dollars(-$update->balanceDueCents()) }}** |
 @else
 | **Balance Due** | **{{ $update::dollars($update->balanceDueCents()) }}** |
+@endif
+@if ($update->collectedCents !== 0)
+| Collected by you from students (not yet paid to the event) | {{ $update::dollars($update->collectedCents) }} |
 @endif
 @endif
 

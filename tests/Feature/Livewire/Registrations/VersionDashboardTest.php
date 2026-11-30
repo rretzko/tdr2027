@@ -23,6 +23,7 @@ use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherFeeCollection;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionDate;
@@ -1796,4 +1797,20 @@ test('on return from Square, a paid group checkout is confirmed straight away in
         ->assertSee('Pay Registration Fee for Selected');
 
     expect($transaction->refresh()->getRawOriginal('status'))->toBe('completed');
+});
+
+test('the Collected column shows the teacher\'s own collections, apart from Paid', function () {
+    $teacher = makeRegistrationTeacher();
+    $version = Version::factory()->create();
+    actingAs($teacher->user);
+    inviteRegistrationTeacher($teacher, $version);
+
+    $candidate = Candidate::factory()->create(['version_id' => $version->id, 'teacher_id' => $teacher->id]);
+    TeacherFeeCollection::factory()->create(['candidate_id' => $candidate->id, 'teacher_id' => $teacher->id, 'amount' => 4321]);
+
+    Livewire::actingAs($teacher->user)
+        ->test(VersionDashboard::class, ['version' => $version])
+        ->assertSee('Collected')
+        ->assertSee('$43.21')
+        ->assertViewHas('paidByCandidateId', fn ($paid): bool => $paid->get($candidate->id, 0) === 0);
 });

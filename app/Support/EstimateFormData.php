@@ -10,6 +10,7 @@ use App\Enums\PaymentTransactionStatus;
 use App\Models\Candidate;
 use App\Models\Membership;
 use App\Models\PaymentAllocation;
+use App\Models\PaymentTransaction;
 use App\Models\School;
 use App\Models\Teacher;
 use App\Models\Version;
@@ -95,8 +96,14 @@ final class EstimateFormData
                 'count' => $candidates->filter(fn (Candidate $c): bool => $c->voice_part_id === $vp->id)->count(),
             ]);
 
+        // Registration-fee money the Version received, the same fee the
+        // subtotal below charges (as DirectorWeeklyUpdateService and
+        // FeeReconciliationService count it). A teacher's own collections
+        // (TeacherFeeCollection) are never Version money, so they're left out.
         $ePaymentsCents = (int) PaymentAllocation::whereIn('candidate_id', $candidates->pluck('id'))
-            ->whereHas('paymentTransaction', fn ($q) => $q->where('status', PaymentTransactionStatus::Completed->value))
+            ->whereHas('paymentTransaction', fn ($q) => $q
+                ->where('status', PaymentTransactionStatus::Completed->value)
+                ->where(PaymentTransaction::paysFee(FeeType::Registration)))
             ->sum('amount');
 
         // Net of per-student fee waivers — see CandidateFeeCalculator. The

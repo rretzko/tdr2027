@@ -382,8 +382,18 @@
                 </flux:text>
             @endif
 
-            @if ($candidatePayments->isNotEmpty())
+            @if ($candidatePayments->isNotEmpty() || $candidateCollections->isNotEmpty())
                 <div class="space-y-2">
+                    {{-- Money handed to the teacher: just "Paid" to the student. --}}
+                    @foreach ($candidateCollections as $collection)
+                        <div wire:key="collection-{{ $collection->id }}" class="flex items-center justify-between text-sm border-b border-zinc-100 dark:border-zinc-800 pb-2 last:border-0 last:pb-0">
+                            <div>
+                                <span class="font-medium">{{ $collection->amount < 0 ? '-' : '' }}${{ number_format(abs($collection->amount) / 100, 2) }}</span>
+                                <span class="text-zinc-500"> — {{ $collection->paid_at->format('M j, Y') }}</span>
+                            </div>
+                            <flux:badge size="sm" :color="$collection->amount < 0 ? 'zinc' : 'green'">{{ $collection->amount < 0 ? 'Refunded' : 'Paid' }}</flux:badge>
+                        </div>
+                    @endforeach
                     @foreach ($candidatePayments as $payment)
                         @php $allocatedAmount = $payment->allocations->first()?->amountInDollars() ?? $payment->amountInDollars(); @endphp
                         <div class="flex items-center justify-between text-sm border-b border-zinc-100 dark:border-zinc-800 pb-2 last:border-0 last:pb-0">
