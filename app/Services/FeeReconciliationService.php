@@ -29,7 +29,7 @@ use Illuminate\Support\Collection;
  * (TeacherFeeCollection): shown beside Paid, never part of any balance
  * (docs/plans/teacher-fee-collections.md).
  *
- * @phpstan-type FeeRow array{candidate: Candidate, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int, payments: Collection<int, PaymentAllocation>}
+ * @phpstan-type FeeRow array{candidate: Candidate, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int, promisedCents: int, payments: Collection<int, PaymentAllocation>}
  */
 final class FeeReconciliationService
 {
@@ -123,7 +123,7 @@ final class FeeReconciliationService
 
         $allocations = PaymentAllocation::whereIn('candidate_id', $candidates->pluck('id'))
             ->whereHas('paymentTransaction', fn ($q) => $q
-                ->whereIn('status', [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Pending->value])
+                ->whereIn('status', [PaymentTransactionStatus::Completed->value, PaymentTransactionStatus::Pending->value, PaymentTransactionStatus::Promised->value])
                 ->where(PaymentTransaction::paysFee($feeType)))
             ->with('paymentTransaction')
             ->get();
@@ -138,11 +138,17 @@ final class FeeReconciliationService
             $payments = [];
             $paid = 0;
             $pending = 0;
+            $promised = 0;
 
             foreach ($allocations->where('candidate_id', $candidate->id) as $allocation) {
-                if ($allocation->paymentTransaction?->getRawOriginal('status') === PaymentTransactionStatus::Completed->value) {
+                $status = $allocation->paymentTransaction?->getRawOriginal('status');
+
+                if ($status === PaymentTransactionStatus::Completed->value) {
                     $payments[] = $allocation;
                     $paid += (int) $allocation->amount;
+                } elseif ($status === PaymentTransactionStatus::Promised->value) {
+                    // A purchase order on file: never paid, never pending.
+                    $promised += (int) $allocation->amount;
                 } else {
                     $pending += (int) $allocation->amount;
                 }
@@ -156,6 +162,7 @@ final class FeeReconciliationService
                 'pendingCents' => $pending,
                 'balanceCents' => $due - $paid,
                 'collectedCents' => $collected->get($candidate->id, 0),
+                'promisedCents' => $promised,
                 'payments' => new Collection($payments),
             ];
         }
@@ -165,7 +172,7 @@ final class FeeReconciliationService
 
     /**
      * @param  Collection<int, FeeRow>  $rows
-     * @return array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int}
+     * @return array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int, promisedCents: int}
      */
     public static function totals(Collection $rows): array
     {
@@ -177,6 +184,7 @@ final class FeeReconciliationService
             'pendingCents' => (int) $rows->sum('pendingCents'),
             'balanceCents' => (int) $rows->sum('balanceCents'),
             'collectedCents' => (int) $rows->sum('collectedCents'),
+            'promisedCents' => (int) $rows->sum('promisedCents'),
         ];
     }
 
@@ -184,7 +192,7 @@ final class FeeReconciliationService
      * Totals per accepted Ensemble, for the Participation fee.
      *
      * @param  Collection<int, FeeRow>  $rows
-     * @return Collection<string, array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int}>
+     * @return Collection<string, array{count: int, dueCents: int, waivedCents: int, paidCents: int, pendingCents: int, balanceCents: int, collectedCents: int, promisedCents: int}>
      */
     public static function ensembleTotals(Collection $rows): Collection
     {

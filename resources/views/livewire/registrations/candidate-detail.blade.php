@@ -414,6 +414,7 @@
                                     \App\Enums\PaymentTransactionStatus::Failed => 'red',
                                     \App\Enums\PaymentTransactionStatus::Refunded => 'zinc',
                                     \App\Enums\PaymentTransactionStatus::Expired => 'zinc',
+                                    \App\Enums\PaymentTransactionStatus::Promised => 'amber',
                                 };
                             @endphp
                             <flux:badge size="sm" :color="$statusColor">{{ $payment->status->label() }}</flux:badge>

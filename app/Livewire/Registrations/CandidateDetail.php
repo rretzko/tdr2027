@@ -818,7 +818,9 @@ class CandidateDetail extends Component
         $ledger = app(CandidateFeeLedger::class);
         $owed = fn (FeeType $type): bool => $epaymentTeacherReady
             && in_array($candidateStatus, $this->version->feePayableStates($type), true)
-            && $ledger->balanceCents($this->version, $this->candidate, $type) > 0;
+            && $ledger->balanceCents($this->version, $this->candidate, $type) > 0
+            // A purchase order on file covers it; don't offer to pay twice.
+            && $ledger->promisedCents($this->candidate, $type) === 0;
 
         $registrationFeeDue = $this->version->registrationFeePayableByTeacher() && $owed(FeeType::Registration);
         $participationFeeDue = $this->version->participationFeePayableOnline() && $owed(FeeType::Participation);

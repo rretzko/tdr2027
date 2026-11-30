@@ -121,7 +121,7 @@ class ParticipationFees extends Component
     {
         $this->selectedCandidateIds = $reconciliation
             ->rowsForTeacher($this->version, $this->teacher(), FeeType::Participation)
-            ->filter(fn (array $row): bool => $row['balanceCents'] > 0 && $row['pendingCents'] === 0)
+            ->filter(fn (array $row): bool => $row['balanceCents'] > 0 && $row['pendingCents'] === 0 && $row['promisedCents'] === 0)
             ->map(fn (array $row): string => (string) $row['candidate']->id)
             ->values()
             ->all();
