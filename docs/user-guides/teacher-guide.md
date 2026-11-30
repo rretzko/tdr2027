@@ -162,7 +162,9 @@ Each candidate row shows the student's name and email, voice part, and:
 
 After you pay, the payment appears under **Pending Payments**, usually for a couple of minutes, while the payment service confirms it. Don't pay again. If you closed the payment page without paying, the site tells you when you can try again. Once confirmed, it counts toward the students you selected.
 
-A lump sum the Event Manager recorded for you, or an older group payment, may appear under **Your Unreconciled Payments**. Select **Allocate** and enter an amount for each student; until you do, it doesn't count toward anyone's balance.
+A lump sum the Event Manager recorded for you, or an older group payment, may appear under **Your Unreconciled Payments**. Select **Allocate** and enter an amount for each student; until you do, it doesn't count toward anyone's balance. A school purchase order shows as **PO on file**: you can allocate it to the students it covers, but it doesn't count as paid until the Event Manager receives the check, and those students can't be paid for online meanwhile.
+
+The roster's **Paid** column is what the event has received. **Collected** is your own record of checks or cash students gave you (§8).
 
 Some Versions accept online payment only. A notice here and on the Estimate Form tells you so; please don't mail a check for those.
 
@@ -191,7 +193,9 @@ This is the record for one student's registration into one Version. It's organiz
   - **Recorded as** is a red badge on a file uploaded for a different voice part than the candidate's current one. The candidate can't be Registered until you replace it, reject it, or, if it really is the current part, approve it.
   - **Reject** (or **Remove**, once approved) deletes the file outright and re-opens that slot.
   - **Review Suggested** is a flag for a possible misfile, such as the wrong slot or an unusual length. It never rejects anything on your behalf.
-- **Payment** — if teacher e-payment is on, **Pay Registration Fee** (or, once the Version closes, Participation or Housing; see §12) sends you to a secure checkout for this one student. While the payment service confirms it, the button is replaced by "payment being confirmed"; there's no need to pay again. A fee waived by the event is marked **Waived**, with nothing to pay, and an overpayment is shown too. Use **Record Payment**, choosing which fee it's for, for money you collected by check, purchase order, cash, or another way, or for a refund; it doesn't charge anyone. Payment history is listed below.
+- **Payment** — if teacher e-payment is on, **Pay Registration Fee** (or, once the Version closes, Participation or Housing; see §12) sends you to a secure checkout for this one student. While the payment service confirms it, the button is replaced by "payment being confirmed"; there's no need to pay again. A fee waived by the event is marked **Waived**, with nothing to pay, and an overpayment is shown too. Payments the event has received are listed under **Paid to the Event**.
+
+**Record Check / Cash** is for a check or cash a student gave you, or a refund you gave back. Choose the fee it's for. It's your own record, listed under **Collected by You**, and it doesn't charge anyone. The student sees the fee as Paid, but the event hasn't received it until you pay online or send the school's payment to the Event Manager, so the student still counts toward what you owe. A student isn't counted twice once you pay the event. Remove an entry with its trash icon.
 
 Use **Refresh Status** any time you want the checklist and status re-evaluated immediately rather than waiting for your next visit.
 
@@ -244,7 +248,8 @@ Participation and housing fees, where a Version charges them, become payable for
 **Participation fees.** When the Version charges one, choose **Pay fees** on that card, or **Participation Fees** from Results. The page lists your accepted students with what's due, paid, and still owed, and the dates online payment is open.
 
 - **Pay online** for as many students as you like: check them off, or choose **Select all unpaid**, then pay; the button shows the total. The payment is credited to those students automatically. Before online payment opens, these controls are greyed out and the page says when it opens.
-- **Check or cash**: choose **Manage**, then **Record Payment**, and pick the fee. Use the same form, with type Refund, for a refund.
+- **Check or cash** a student gave you: choose **Record Check / Cash** on that student's row, or on a registration fee row. Use the same form, with type Refund, for a refund you gave back. It's your own record (§8), shown under **Collected by you**, not in what the event has been paid. To remove an entry, choose **Manage**.
+- **PO on file** means the school's purchase order covers that student. They stay outstanding, and can't be paid for online, until the Event Manager receives the check.
 - **Registration fees still owed** are listed separately and paid separately. Paying one fee never counts toward the other.
 - **PDF** and **CSV** give you a record of every student and payment.
 
@@ -265,6 +270,10 @@ Students whose teacher allows e-payment can also pay on StudentFolder.info; a st
 **My student can't change their own voice part — why?** Once you've approved a recording, only you can change it, on the student's Candidate Detail page (§8). Before that, the student can change it on StudentFolder.info during the student registration period, but must then replace any recordings already uploaded.
 
 **I paid for a group, but my students still show $0.00. Why?** The payment is either still being confirmed or hasn't been allocated. Look for it under Pending Payments or Your Unreconciled Payments (§7).
+
+**I recorded a student's check. Why do I still owe for them?** A check or cash you record is your own record of what the student gave you. The event counts it once you pay online or the Event Manager records the school's payment (§8).
+
+**Why can't I pay online for some students?** If they show **PO on file**, the school's purchase order already covers them. The Event Manager clears it when the check arrives.
 
 **The site sends me to Schools when I try to open Students. Why?** You don't have an active school with a verified school email. Verify it as described in §2; this also happens after the yearly reset.
 
