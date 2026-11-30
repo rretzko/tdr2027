@@ -1,6 +1,7 @@
 # Purchase orders stay outstanding until the check arrives
 
-Status: **In progress** on `feature/purchase-order-promised` (2026-11-30). No migration.
+Status: **Live in prod** 2026-11-30 (main 170b72a). No migration. Cancelling a
+PO is deferred; see [Deferred: cancel a purchase order](#deferred-cancel-a-purchase-order).
 
 ## Problem
 
@@ -48,3 +49,51 @@ money arrives later, by check, and possibly short.
   PO-on-file total, status label "PO on file" in payment lists.
 - Event Manager: Payment Reconciliation school rows note "PO on file $X (not yet
   received)" and a Purchase Orders on File list with Mark received.
+
+## Deferred: cancel a purchase order
+
+Held by the product owner 2026-11-30 for possible future work. Not built.
+
+**Why it may be needed.** A PO on file blocks online payment for its students
+until it's marked received. If a school withdraws the PO, sends the wrong
+amount, or the Event Manager entered it by mistake, nothing today clears it:
+the students stay "PO on file" and nobody can pay for them online. Today's
+workarounds are a manual database fix, or marking it received for a token
+amount, which is wrong.
+
+**What it would do**
+- A **Cancel** action on each row in Payment Reconciliation → Purchase Orders on
+  File, with a required reason.
+- The cancelled PO stops counting as on file: its students' Pay buttons, group
+  checkout and the student portal's Pay Now come back, and the portal goes back
+  to showing the fee as due.
+- The PO stays on record (not deleted), shown as cancelled with who, when and why.
+
+**Decisions to make first**
+1. **Status.** A new `PaymentTransactionStatus::Cancelled`, or reuse `Failed`?
+   A new case is clearer in reports. Every `match` on the status needs it:
+   the status badges in `livewire/registrations/candidate-detail.blade.php` and
+   `livewire/sfdi/events/show.blade.php`, and `ProcessPaymentWebhookJob::statusRank()`.
+2. **Allocations.** Delete the PO's allocations on cancel, or keep them for history?
+   Kept allocations must then be excluded from `promisedByCandidate()` and the
+   Promised branch in `FeeReconciliationService::rows()`, which already key on
+   status, so keeping them is likely free.
+3. **Partly received POs.** After a short check, the PO holds only the remainder.
+   Cancelling should cancel just that remainder and leave the received payment alone.
+4. **Who may cancel.** The same reach as Mark received (report counties), or
+   `canManageEvent` only?
+5. **Undo.** Is reinstating a cancelled PO needed, or does the Event Manager just
+   record a new one?
+6. **Where the reason lives.** `comments` (no migration) or dedicated
+   `cancelled_at` / `cancelled_by_user_id` / `cancel_reason` columns (migration,
+   easier to report on).
+7. **Notifications.** Tell the teacher their PO was cancelled and online payment
+   is open again, or leave it silent?
+
+**Related, also not built:** editing a PO's amount or reference after it's
+recorded. Today the only change after recording is Mark received.
+
+**Tests to add:** cancel clears "PO on file" and re-enables teacher and student
+payment; a cancelled PO never counts as paid or promised; cancelling a partly
+received PO keeps the received payment; out-of-county and already-received
+POs are refused.
