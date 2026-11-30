@@ -204,4 +204,77 @@
             </div>
         </form>
     </flux:modal>
+
+    {{-- Opened by savePayment() when the amount doesn't match what's owed. The payment is already saved; closing this leaves it unallocated. --}}
+    <flux:modal name="payment-allocate" class="md:w-[32rem]">
+        @if ($allocatingTransaction !== null)
+            @php
+                $paymentCents = $allocatingTransaction->unallocatedAmount();
+                $owedCents = (int) $allocationRows->sum('remainingCents');
+            @endphp
+            <form
+                wire:submit="saveAllocations"
+                class="space-y-6"
+                x-data="{
+                    paymentCents: {{ $paymentCents }},
+                    get allocatedCents() {
+                        const selected = ($wire.allocationSelected ?? []).map(String);
+                        return Object.entries($wire.allocationAmounts ?? {})
+                            .filter(([id]) => selected.includes(String(id)))
+                            .reduce((sum, [, v]) => sum + Math.round((parseFloat(v) || 0) * 100), 0);
+                    },
+                    dollars(cents) { return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
+                }"
+            >
+                <div>
+                    <flux:heading size="lg">Allocate Payment<span x-show="$wire.paymentSchoolName" x-text="' for ' + $wire.paymentSchoolName"></span></flux:heading>
+                    <flux:text class="mt-2">
+                        The {{ $allocatingTransaction->isPromised() ? 'purchase order' : 'payment' }} of ${{ number_format($paymentCents / 100, 2) }}
+                        doesn't match the ${{ number_format($owedCents / 100, 2) }} still owed for {{ \App\Enums\FeeType::tryFrom((string) $allocatingTransaction->getRawOriginal('fee_type'))?->label() ?? 'this fee' }}.
+                        Check the students it covers. It's already saved, so anything you leave unallocated can be allocated later on Payment Reconciliation.
+                    </flux:text>
+                </div>
+
+                <div class="max-h-80 divide-y divide-zinc-200 overflow-y-auto dark:divide-zinc-700">
+                    @foreach ($allocationRows as $candidateId => $allocationRow)
+                        <div wire:key="allocate-{{ $candidateId }}" class="flex items-start gap-3 py-2">
+                            <flux:checkbox wire:model.live="allocationSelected" value="{{ $candidateId }}" class="mt-2" />
+                            <div class="min-w-0 flex-1">
+                                <div class="font-medium">{{ $allocationRow['candidate']->student->user->last_name }}, {{ $allocationRow['candidate']->student->user->first_name }}</div>
+                                <div class="text-xs text-zinc-500 dark:text-zinc-400">Owes ${{ number_format($allocationRow['remainingCents'] / 100, 2) }}</div>
+                                <flux:error name="allocationAmounts.{{ $candidateId }}" />
+                            </div>
+                            <div class="w-28" x-show="($wire.allocationSelected ?? []).map(String).includes('{{ $candidateId }}')">
+                                <flux:input wire:model="allocationAmounts.{{ $candidateId }}" type="number" step="0.01" min="0" size="sm" aria-label="Amount" />
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="flex items-center justify-between rounded-md bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-sm">
+                    <span>Allocated <span class="font-medium" x-text="dollars(allocatedCents)"></span> of {{ '$'.number_format($paymentCents / 100, 2) }}</span>
+                    <span
+                        x-text="allocatedCents > paymentCents ? dollars(allocatedCents - paymentCents) + ' over' : dollars(paymentCents - allocatedCents) + ' left'"
+                        :class="allocatedCents > paymentCents ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400'"
+                    ></span>
+                </div>
+
+                <flux:error name="allocationSelected" />
+
+                @if ($errors->any())
+                    <flux:callout variant="danger" icon="exclamation-triangle">
+                        <flux:callout.text>Please correct the errors above before saving.</flux:callout.text>
+                    </flux:callout>
+                @endif
+
+                <div class="flex gap-2">
+                    <flux:spacer />
+                    <flux:modal.close>
+                        <flux:button variant="ghost">Allocate later</flux:button>
+                    </flux:modal.close>
+                    <flux:button type="submit" variant="primary">Allocate</flux:button>
+                </div>
+            </form>
+        @endif
+    </flux:modal>
 </div>

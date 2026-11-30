@@ -138,23 +138,179 @@ test('a school/teacher pair with only unregistered candidates is listed only onc
         ->and($rows->get("{$paidSchool->id}:{$teacher->id}")['balanceCents'])->toBe(-2000);
 });
 
-test('a lump-sum payment recorded via savePayment does not count toward the balance until it is allocated', function () {
+test('a payment that does not match what is owed opens the allocate modal and counts nothing until allocated', function () {
     $founder = makeFounder();
     actingAs($founder);
     $version = Version::factory()->create();
     VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
-    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 1);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 2);
+
+    $component = Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '30.00')
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    $payment = PaymentTransaction::where('version_id', $version->id)->sole();
+    expect($component->get('allocatingTransactionId'))->toBe($payment->id);
+    expect($payment->allocations)->toHaveCount(0);
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->assertSee('40.00 due'); // closing the modal leaves the payment saved but unallocated
+});
+
+test('a payment matching exactly what the teacher\'s students owe is auto-allocated across them', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 3);
+    $candidates = Candidate::where('version_id', $version->id)->get();
+    payCandidate($candidates[0], 2000); // already paid, so only two still owe
+
+    $component = Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '40.00')
+        ->call('savePayment')
+        ->assertHasNoErrors();
+
+    expect($component->get('allocatingTransactionId'))->toBeNull();
+
+    $payment = PaymentTransaction::where('version_id', $version->id)->where('amount', 4000)->sole();
+    expect($payment->allocations->pluck('amount', 'candidate_id')->all())
+        ->toEqualCanonicalizing([$candidates[1]->id => 2000, $candidates[2]->id => 2000]);
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->assertSee('$60.00')
+        ->assertDontSee('.00 due');
+});
+
+test('an exact-match purchase order is allocated but its students still owe until it is received', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 2);
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'purchase_order')
+        ->set('amount', '40.00')
+        ->call('savePayment')
+        ->assertHasNoErrors()
+        ->assertSet('allocatingTransactionId', null);
+
+    $po = PaymentTransaction::where('version_id', $version->id)->sole();
+    expect($po->getRawOriginal('status'))->toBe('promised');
+    expect($po->allocations)->toHaveCount(2);
+
+    Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->assertSee('40.00 due');
+});
+
+test('checking a student in the allocate modal fills in their remaining fee, and saving allocates the checked amounts', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 3);
+    [$a, $b] = Candidate::where('version_id', $version->id)->get()->all();
+
+    $component = Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '35.00')
+        ->call('savePayment')
+        ->set('allocationSelected', [(string) $a->id, (string) $b->id])
+        ->assertSet("allocationAmounts.{$a->id}", '20.00')
+        ->set("allocationAmounts.{$b->id}", '15.00')
+        ->call('saveAllocations')
+        ->assertHasNoErrors()
+        ->assertSet('allocatingTransactionId', null);
+
+    $payment = PaymentTransaction::where('version_id', $version->id)->sole();
+    expect($payment->allocations->pluck('amount', 'candidate_id')->all())
+        ->toEqualCanonicalizing([$a->id => 2000, $b->id => 1500]);
+});
+
+test('the allocate modal leaves any leftover unallocated', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 2);
+    $a = Candidate::where('version_id', $version->id)->first();
 
     Livewire::actingAs($founder)
         ->test(ParticipatingSchools::class, ['version' => $version])
         ->call('openPayment', $school->id, $teacher->id)
         ->set('paymentType', 'check')
-        ->set('amount', '20.00')
-        ->call('savePayment');
+        ->set('amount', '25.00')
+        ->call('savePayment')
+        ->set('allocationSelected', [(string) $a->id])
+        ->call('saveAllocations')
+        ->assertHasNoErrors();
+
+    $payment = PaymentTransaction::where('version_id', $version->id)->sole();
+    expect($payment->unallocatedAmount())->toBe(500);
+});
+
+test('the allocate modal refuses more than a student owes, or more than the payment', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 2);
+    [$a, $b] = Candidate::where('version_id', $version->id)->get()->all();
+
+    $component = Livewire::actingAs($founder)
+        ->test(ParticipatingSchools::class, ['version' => $version])
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '30.00')
+        ->call('savePayment')
+        ->set('allocationSelected', [(string) $a->id])
+        ->set("allocationAmounts.{$a->id}", '25.00')
+        ->call('saveAllocations')
+        ->assertHasErrors("allocationAmounts.{$a->id}");
+
+    $component
+        ->set("allocationAmounts.{$a->id}", '20.00')
+        ->set('allocationSelected', [(string) $a->id, (string) $b->id])
+        ->call('saveAllocations')
+        ->assertHasErrors('allocationSelected');
+
+    expect(PaymentAllocation::count())->toBe(0);
+});
+
+test('the allocate modal refuses a student who is not on the payment\'s roster', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    VersionFee::create(['version_id' => $version->id, 'registration' => 2000]);
+    ['school' => $school, 'teacher' => $teacher] = makeParticipatingSchoolPair($version, registeredCount: 2);
+    makeParticipatingSchoolPair($version);
+    $outsider = Candidate::where('version_id', $version->id)->where('school_id', '!=', $school->id)->sole();
 
     Livewire::actingAs($founder)
         ->test(ParticipatingSchools::class, ['version' => $version])
-        ->assertSee('20.00 due'); // full balance still due — the payment is unallocated
+        ->call('openPayment', $school->id, $teacher->id)
+        ->set('paymentType', 'check')
+        ->set('amount', '10.00')
+        ->call('savePayment')
+        ->set('allocationSelected', [(string) $outsider->id])
+        ->set("allocationAmounts.{$outsider->id}", '10.00')
+        ->call('saveAllocations')
+        ->assertForbidden();
 });
 
 test('openPayment sets the school name shown in the Record Payment heading', function () {
