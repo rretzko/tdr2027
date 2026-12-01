@@ -9,6 +9,7 @@
         <title>{{ $title ?? \App\Support\PortalBranding::appName(sfdi: $isSfdiUser) }}</title>
 
         @include('partials.favicon', ['logo' => $isSfdiUser ? 'sfdi-logo.svg' : 'tdr-logo.svg'])
+        @include('partials.analytics')
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600">
