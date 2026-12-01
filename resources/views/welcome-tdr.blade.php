@@ -7,6 +7,7 @@
         <title>{{ config('app.name', 'TheDirectorsRoom.com') }}</title>
 
         @include('partials.favicon')
+        @include('partials.analytics')
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600">
