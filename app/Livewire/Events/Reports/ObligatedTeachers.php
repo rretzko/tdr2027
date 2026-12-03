@@ -9,6 +9,7 @@ use App\Enums\ObligationDecision;
 use App\Models\Version;
 use App\Models\VersionInvitation;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use App\Support\Reports\TeacherDisplay;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -91,15 +92,12 @@ class ObligatedTeachers extends Component
      */
     public static function filterAndSort(Collection $rows, string $search, string $sortColumn, string $sortDirection): Collection
     {
-        $search = mb_strtolower(trim($search));
-
-        if ($search !== '') {
+        if (NameSearch::terms($search) !== []) {
             $rows = $rows->filter(function (array $row) use ($search): bool {
                 $user = $row['teacher']->user;
 
-                return str_contains(mb_strtolower($user->first_name), $search)
-                    || str_contains(mb_strtolower($user->last_name), $search)
-                    || str_contains(mb_strtolower((string) ($row['school']->name ?? '')), $search);
+                return NameSearch::matches($search, NameSearch::userFields($user))
+                    || NameSearch::matches($search, [$row['school']->name ?? '']);
             });
         }
 
