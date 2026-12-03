@@ -33,6 +33,7 @@ use App\Services\PaymentAllocationService;
 use App\Services\Payments\CheckoutInProgressGuard;
 use App\Services\Payments\PendingCheckoutConfirmer;
 use App\Services\VersionInvitationEligibilityService;
+use App\Support\NameSearch;
 use Carbon\Carbon;
 use Flux\Flux;
 use Illuminate\Support\Collection;
@@ -636,10 +637,8 @@ class VersionDashboard extends Component
      */
     private function filterCandidates(Collection $candidates): Collection
     {
-        $search = mb_strtolower(trim($this->search));
-
-        if ($search !== '') {
-            $candidates = $candidates->filter(fn (Candidate $candidate): bool => str_contains(mb_strtolower((string) $candidate->student->user->name), $search));
+        if (NameSearch::terms($this->search) !== []) {
+            $candidates = $candidates->filter(fn (Candidate $candidate): bool => NameSearch::matches($this->search, NameSearch::userFields($candidate->student->user)));
         }
 
         if ($this->voicePartFilter !== '') {

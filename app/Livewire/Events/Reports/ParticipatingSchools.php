@@ -21,6 +21,7 @@ use App\Services\CandidateFeeCalculator;
 use App\Services\CandidateFeeLedger;
 use App\Services\PaymentAllocationService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -547,16 +548,13 @@ class ParticipatingSchools extends Component
      */
     public static function filterAndSort(Collection $rows, string $search, string $packetFilter, string $balanceFilter, string $sortColumn, string $sortDirection): Collection
     {
-        $search = mb_strtolower(trim($search));
-
-        if ($search !== '') {
+        if (NameSearch::terms($search) !== []) {
             $rows = $rows->filter(function (array $row) use ($search): bool {
                 $user = $row['teacher']->user;
                 $school = $row['school'];
 
-                return str_contains(mb_strtolower($user->first_name), $search)
-                    || str_contains(mb_strtolower($user->last_name), $search)
-                    || ($school instanceof School && str_contains(mb_strtolower($school->name), $search));
+                return NameSearch::matches($search, NameSearch::userFields($user))
+                    || ($school instanceof School && NameSearch::matches($search, [$school->name]));
             });
         }
 

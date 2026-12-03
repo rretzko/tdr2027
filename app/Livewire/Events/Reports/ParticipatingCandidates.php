@@ -20,6 +20,7 @@ use App\Models\VoicePart;
 use App\Services\CandidateService;
 use App\Services\VersionRoleAssignmentService;
 use App\Services\VoicePartChangeService;
+use App\Support\NameSearch;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -338,16 +339,16 @@ class ParticipatingCandidates extends Component
             $rows = $rows->filter(fn (array $row): bool => $row['candidate']->feeWaivers->isNotEmpty());
         }
 
-        $search = mb_strtolower(trim($search));
-
-        if ($search !== '') {
+        // All words must match within one of: the student's name, the
+        // teacher's name, or the school name.
+        if (NameSearch::terms($search) !== []) {
             $rows = $rows->filter(function (array $row) use ($search): bool {
                 $candidate = $row['candidate'];
                 $school = $candidate->school;
 
-                return str_contains(mb_strtolower($candidate->student->user->name), $search)
-                    || str_contains(mb_strtolower($candidate->teacher->user->name), $search)
-                    || ($school instanceof School && str_contains(mb_strtolower($school->name), $search));
+                return NameSearch::matches($search, NameSearch::userFields($candidate->student->user))
+                    || NameSearch::matches($search, NameSearch::userFields($candidate->teacher->user))
+                    || ($school instanceof School && NameSearch::matches($search, [$school->name]));
             });
         }
 
