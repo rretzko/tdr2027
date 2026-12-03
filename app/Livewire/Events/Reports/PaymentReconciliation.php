@@ -24,6 +24,7 @@ use App\Services\FeeReconciliationService;
 use App\Services\PaymentAllocationService;
 use App\Services\PurchaseOrderService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -600,13 +601,9 @@ class PaymentReconciliation extends Component
      */
     public static function filterStudentRows(Collection $rows, string $search): Collection
     {
-        $search = mb_strtolower(trim($search));
-
-        return $rows->filter(fn (array $row): bool => $search === '' || str_contains(mb_strtolower(implode(' ', [
-            $row['candidate']->student->user->name,
-            $row['candidate']->school->name ?? '',
-            $row['candidate']->teacher->user->name,
-        ])), $search))->values();
+        return $rows->filter(fn (array $row): bool => NameSearch::matches($search, NameSearch::userFields($row['candidate']->student->user))
+            || NameSearch::matches($search, [$row['candidate']->school->name ?? ''])
+            || NameSearch::matches($search, NameSearch::userFields($row['candidate']->teacher->user)))->values();
     }
 
     /**
@@ -700,13 +697,11 @@ class PaymentReconciliation extends Component
 
         $query = Candidate::where('version_id', $this->version->id)->with(['student.user', 'school']);
 
-        if ($this->allocationCandidateSearch !== '') {
-            $search = mb_strtolower(trim($this->allocationCandidateSearch));
-
-            return $query->get()
-                ->filter(fn (Candidate $c): bool => str_contains(mb_strtolower($c->student->user->name), $search))
-                ->take(25)
-                ->values();
+        if (NameSearch::terms($this->allocationCandidateSearch) !== []) {
+            return $query
+                ->whereHas('student.user', fn ($q) => NameSearch::constrainUserQuery($q, $this->allocationCandidateSearch))
+                ->limit(25)
+                ->get();
         }
 
         if ($transaction->school_id !== null) {

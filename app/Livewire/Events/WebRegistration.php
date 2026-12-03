@@ -13,6 +13,7 @@ use App\Models\Version;
 use App\Services\TeacherStudentTransferService;
 use App\Services\VersionInvitationEligibilityService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -264,14 +265,12 @@ class WebRegistration extends Component
      */
     public function teachersForImpersonation(VersionInvitationEligibilityService $eligibility): Collection
     {
-        $search = trim($this->impersonateSearch);
-
-        if ($search === '') {
+        if (NameSearch::terms($this->impersonateSearch) === []) {
             return new Collection;
         }
 
         return $eligibility->invitedTeachers($this->version)
-            ->filter(fn (Teacher $teacher): bool => str_contains(mb_strtolower($teacher->user->name), mb_strtolower($search)))
+            ->filter(fn (Teacher $teacher): bool => NameSearch::matches($this->impersonateSearch, NameSearch::userFields($teacher->user)))
             ->values();
     }
 
@@ -298,18 +297,15 @@ class WebRegistration extends Component
      */
     public function candidatesForStudentPreview(): Collection
     {
-        $search = trim($this->previewStudentSearch);
-
-        if ($search === '') {
+        if (NameSearch::terms($this->previewStudentSearch) === []) {
             return new Collection;
         }
 
         return Candidate::query()
             ->where('version_id', $this->version->id)
+            ->whereHas('student.user', fn ($query) => NameSearch::constrainUserQuery($query, $this->previewStudentSearch))
             ->with(['student.user', 'school'])
-            ->get()
-            ->filter(fn (Candidate $candidate): bool => str_contains(mb_strtolower($candidate->student->user->name), mb_strtolower($search)))
-            ->values();
+            ->get();
     }
 
     public function previewAsStudent(int $candidateId, VersionRoleAssignmentService $roles): void

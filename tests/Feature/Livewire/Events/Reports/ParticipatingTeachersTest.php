@@ -161,3 +161,16 @@ test('PDF export aborts with 403 for a user with no relevant role', function () 
     get(route('events.versions.reports.participating-teachers.pdf', $version))
         ->assertForbidden();
 });
+
+test('filterAndSort finds a teacher by first and last name even with a middle name', function () {
+    $user = (new User)->forceFill(['first_name' => 'Ann', 'middle_name' => 'Marie', 'last_name' => 'Smith-Jones']);
+    $teacher = (new Teacher)->setRelation('user', $user);
+    $school = (new School)->forceFill(['name' => 'Penns Grove High School']);
+    $rows = collect([['teacher' => $teacher, 'school' => $school]]);
+
+    foreach (['Ann Smith-Jones', 'jones ann', 'penns grove'] as $search) {
+        expect(ParticipatingTeachers::filterAndSort($rows, $search, 'teacher', 'asc'))->toHaveCount(1, "search: {$search}");
+    }
+
+    expect(ParticipatingTeachers::filterAndSort($rows, 'Ann Penns', 'teacher', 'asc'))->toHaveCount(0);
+});
