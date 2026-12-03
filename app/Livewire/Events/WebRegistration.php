@@ -298,18 +298,29 @@ class WebRegistration extends Component
      */
     public function candidatesForStudentPreview(): Collection
     {
-        $search = trim($this->previewStudentSearch);
+        $terms = preg_split('/\s+/', trim($this->previewStudentSearch), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        if ($search === '') {
+        if ($terms === []) {
             return new Collection;
         }
 
+        // Every word must appear in the first, middle or last name, so
+        // "Eve Raisch" finds "Eve Faith Raisch" (the full-name column would
+        // need the words adjacent) and word order doesn't matter.
         return Candidate::query()
             ->where('version_id', $this->version->id)
+            ->whereHas('student.user', function ($query) use ($terms): void {
+                foreach ($terms as $term) {
+                    $like = '%'.addcslashes($term, '\\%_').'%';
+
+                    $query->where(fn ($q) => $q
+                        ->where('first_name', 'like', $like)
+                        ->orWhere('middle_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like));
+                }
+            })
             ->with(['student.user', 'school'])
-            ->get()
-            ->filter(fn (Candidate $candidate): bool => str_contains(mb_strtolower($candidate->student->user->name), mb_strtolower($search)))
-            ->values();
+            ->get();
     }
 
     public function previewAsStudent(int $candidateId, VersionRoleAssignmentService $roles): void

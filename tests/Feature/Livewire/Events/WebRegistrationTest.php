@@ -527,6 +527,28 @@ test('candidatesForStudentPreview only returns candidates on this Version matchi
         ->assertDontSee('Jamie Stark');
 });
 
+test('candidatesForStudentPreview matches every search word across first, middle and last names', function () {
+    $version = makeWebRegVersion();
+    $manager = User::factory()->create();
+    grantVersionRole($manager, $version, 'Web Registration Manager');
+
+    $user = User::factory()->create(['first_name' => 'Eve', 'middle_name' => 'Faith', 'last_name' => 'Raisch']);
+    $student = Student::factory()->create(['user_id' => $user->id]);
+    Candidate::factory()->create(['student_id' => $student->id, 'version_id' => $version->id]);
+
+    $component = Livewire::actingAs($manager)->test(WebRegistration::class, ['version' => $version]);
+
+    foreach (['eve', 'Eve Raisch', 'raisch eve', 'ai', 'Eve  Faith Raisch'] as $search) {
+        expect($component->set('previewStudentSearch', $search)->viewData('candidatesForStudentPreview'))
+            ->toHaveCount(1, "search: {$search}");
+    }
+
+    foreach (['Eva', 'Eve Smith', '%'] as $search) {
+        expect($component->set('previewStudentSearch', $search)->viewData('candidatesForStudentPreview'))
+            ->toHaveCount(0, "search: {$search}");
+    }
+});
+
 test('previewAsStudent logs the manager in as the candidate\'s student, scoped to this Version and candidate', function () {
     $version = makeWebRegVersion();
     $manager = User::factory()->create();
