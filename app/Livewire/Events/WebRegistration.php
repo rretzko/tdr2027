@@ -13,6 +13,7 @@ use App\Models\Version;
 use App\Services\TeacherStudentTransferService;
 use App\Services\VersionInvitationEligibilityService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -264,14 +265,12 @@ class WebRegistration extends Component
      */
     public function teachersForImpersonation(VersionInvitationEligibilityService $eligibility): Collection
     {
-        $search = trim($this->impersonateSearch);
-
-        if ($search === '') {
+        if (NameSearch::terms($this->impersonateSearch) === []) {
             return new Collection;
         }
 
         return $eligibility->invitedTeachers($this->version)
-            ->filter(fn (Teacher $teacher): bool => str_contains(mb_strtolower($teacher->user->name), mb_strtolower($search)))
+            ->filter(fn (Teacher $teacher): bool => NameSearch::matches($this->impersonateSearch, NameSearch::userFields($teacher->user)))
             ->values();
     }
 
@@ -298,27 +297,13 @@ class WebRegistration extends Component
      */
     public function candidatesForStudentPreview(): Collection
     {
-        $terms = preg_split('/\s+/', trim($this->previewStudentSearch), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        if ($terms === []) {
+        if (NameSearch::terms($this->previewStudentSearch) === []) {
             return new Collection;
         }
 
-        // Every word must appear in the first, middle or last name, so
-        // "Eve Raisch" finds "Eve Faith Raisch" (the full-name column would
-        // need the words adjacent) and word order doesn't matter.
         return Candidate::query()
             ->where('version_id', $this->version->id)
-            ->whereHas('student.user', function ($query) use ($terms): void {
-                foreach ($terms as $term) {
-                    $like = '%'.addcslashes($term, '\\%_').'%';
-
-                    $query->where(fn ($q) => $q
-                        ->where('first_name', 'like', $like)
-                        ->orWhere('middle_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like));
-                }
-            })
+            ->whereHas('student.user', fn ($query) => NameSearch::constrainUserQuery($query, $this->previewStudentSearch))
             ->with(['student.user', 'school'])
             ->get();
     }

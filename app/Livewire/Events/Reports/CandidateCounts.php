@@ -11,6 +11,7 @@ use App\Models\School;
 use App\Models\Version;
 use App\Models\VoicePart;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -116,14 +117,12 @@ class CandidateCounts extends Component
      */
     public static function filterAndSort(Collection $rows, string $search, string $sortColumn, string $sortDirection): Collection
     {
-        $search = mb_strtolower(trim($search));
-
-        if ($search !== '') {
+        if (NameSearch::terms($search) !== []) {
             $rows = $rows->filter(function (array $row) use ($search): bool {
                 $school = $row['school'];
 
-                return str_contains(mb_strtolower($row['teacher']->user->name), $search)
-                    || ($school instanceof School && str_contains(mb_strtolower($school->name), $search));
+                return NameSearch::matches($search, NameSearch::userFields($row['teacher']->user))
+                    || ($school instanceof School && NameSearch::matches($search, [$school->name]));
             });
         }
 

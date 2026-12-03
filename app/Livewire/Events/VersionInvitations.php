@@ -10,6 +10,7 @@ use App\Models\VersionInvitation;
 use App\Services\Readiness\VersionReadiness;
 use App\Services\VersionInvitationEligibilityService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\NameSearch;
 use App\Support\VersionInvitationRosterRow;
 use Flux\Flux;
 use Illuminate\Support\Collection;
@@ -188,12 +189,10 @@ class VersionInvitations extends Component
      */
     private function filterAndSort(Collection $roster): Collection
     {
-        $search = mb_strtolower(trim($this->search));
-
-        if ($search !== '') {
-            $roster = $roster->filter(fn (VersionInvitationRosterRow $row): bool => str_contains(mb_strtolower($row->teacher->user->name), $search)
-                || str_contains(mb_strtolower($row->teacher->user->email), $search)
-                || str_contains(mb_strtolower($this->schoolName($row)), $search));
+        if (NameSearch::terms($this->search) !== []) {
+            $roster = $roster->filter(fn (VersionInvitationRosterRow $row): bool => NameSearch::matches($this->search, NameSearch::userFields($row->teacher->user))
+                || NameSearch::matches($this->search, [$row->teacher->user->email])
+                || NameSearch::matches($this->search, [$this->schoolName($row)]));
         }
 
         if ($this->statusFilter !== '') {
