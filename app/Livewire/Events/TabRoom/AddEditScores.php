@@ -6,23 +6,31 @@ namespace App\Livewire\Events\TabRoom;
 
 use App\Enums\AuditionType;
 use App\Enums\CandidateStatus;
+use App\Enums\CandidateUploadStatus;
 use App\Enums\UploadType;
 use App\Enums\VoicePartRecordingDecision;
 use App\Models\Candidate;
+use App\Models\CandidateUploadFile;
 use App\Models\RoomJudge;
 use App\Models\ScoreCategory;
+use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionRoom;
 use App\Models\VoicePart;
 use App\Services\AdjudicationService;
+use App\Services\RecordingReplacementService;
+use App\Services\RecordingReviewService;
 use App\Services\VersionRoleAssignmentService;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * Tab Room Manager's Add/Edit Scores sub-module (Tab Room Module.docx):
@@ -40,6 +48,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class AddEditScores extends Component
 {
+    use WithFileUploads;
+
     public Version $version;
 
     public string $candidateIdSearch = '';
@@ -61,6 +71,27 @@ class AddEditScores extends Component
     public string $newVoicePartId = '';
 
     public string $recording_decision = '';
+
+    /**
+     * Change Recordings modal: [candidate_upload_file_id => new file]. Only
+     * the candidate's approved uploads can be replaced.
+     *
+     * @var array<int|string, mixed>
+     */
+    public array $replacementFiles = [];
+
+    /**
+     * Filename/duration warnings for the chosen files, keyed like
+     * $replacementFiles. Warnings never block the upload.
+     *
+     * @var array<int|string, string>
+     */
+    public array $replacementWarnings = [];
+
+    public bool $caveatsAcknowledged = false;
+
+    /** The voice part when the Change Recordings modal opened; a change since then refuses the save. */
+    public ?int $replaceVoicePartId = null;
 
     /**
      * [score_factor_id => score] — only ever populated for factors the
@@ -172,6 +203,103 @@ class AddEditScores extends Component
         $this->loadCandidate($candidate->id, $adjudication);
     }
 
+    public function openChangeRecordings(): void
+    {
+        abort_if($this->version->isClosed(), 422);
+        abort_unless($this->recordingsCanBeChanged(), 403);
+
+        $candidate = Candidate::where('version_id', $this->version->id)->findOrFail($this->selectedCandidateId);
+
+        $this->reset('replacementFiles', 'replacementWarnings', 'caveatsAcknowledged');
+        $this->resetValidation();
+        $this->replaceVoicePartId = $candidate->voice_part_id;
+
+        $this->modal('change-recordings')->show();
+    }
+
+    /**
+     * Runs the same filename/duration checks a teacher upload gets, so any
+     * warning shows in the modal before the upload is saved.
+     */
+    public function updatedReplacementFiles(mixed $value, int|string $key): void
+    {
+        unset($this->replacementWarnings[$key]);
+
+        if (! $value instanceof UploadedFile || $this->selectedCandidateId === null) {
+            return;
+        }
+
+        $upload = $this->replaceableUploads()->firstWhere('id', (int) $key);
+
+        if ($upload === null) {
+            return;
+        }
+
+        $reason = app(RecordingReviewService::class)->evaluate($value, $upload->versionUploadFile, $this->version->uploadFiles)['flag_reason'];
+
+        if ($reason !== null) {
+            $this->replacementWarnings[$key] = $reason;
+        }
+    }
+
+    public function replaceRecordings(RecordingReplacementService $replacements, AdjudicationService $adjudication): void
+    {
+        abort_if($this->version->isClosed(), 422);
+        abort_unless($this->recordingsCanBeChanged(), 403);
+
+        $candidate = Candidate::where('version_id', $this->version->id)->findOrFail($this->selectedCandidateId);
+        $uploads = $this->replaceableUploads()->keyBy('id');
+
+        $this->replacementFiles = array_filter(
+            $this->replacementFiles,
+            fn (mixed $file, int|string $key): bool => $file !== null && $file !== '' && $uploads->has((int) $key),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        $this->validate([
+            'caveatsAcknowledged' => ['accepted'],
+            'replacementFiles' => ['required', 'array'],
+            // extensions:, not mimes: — see CandidateDetail::saveRecording().
+            'replacementFiles.*' => ['file', 'extensions:'.$this->allowedRecordingExtensions(), 'max:51200'],
+        ], [
+            'caveatsAcknowledged.accepted' => 'Please confirm you have read the caveats.',
+            'replacementFiles.required' => 'Choose at least one replacement recording.',
+            'replacementFiles.*.extensions' => 'Recordings must be one of: '.$this->allowedRecordingExtensions().'.',
+            'replacementFiles.*.max' => 'Recordings must be 50 MB or smaller.',
+        ]);
+
+        if ($this->replaceVoicePartId !== $candidate->voice_part_id) {
+            $this->addError('replacementFiles', 'The voice part changed while this was open. Please close this window and try again.');
+
+            return;
+        }
+
+        /** @var User $actor */
+        $actor = Auth::user();
+        $replaced = [];
+        $scoresRemoved = 0;
+
+        foreach ($this->replacementFiles as $key => $file) {
+            /** @var UploadedFile $file */
+            $result = $replacements->replace($candidate, $uploads[(int) $key], $file, $actor);
+            $replaced[] = $result['replacement']->file_type;
+            $scoresRemoved += $result['replacement']->scores_removed;
+        }
+
+        $this->reset('replacementFiles', 'replacementWarnings', 'caveatsAcknowledged');
+        $this->modal('change-recordings')->close();
+
+        $name = $candidate->student->user->name;
+        $list = implode(', ', $replaced);
+        Flux::toast(
+            text: "Replaced {$name}'s {$list} recording".(count($replaced) > 1 ? 's' : '').'.'
+                .($scoresRemoved > 0 ? " {$scoresRemoved} score".($scoresRemoved > 1 ? 's were' : ' was').' removed.' : ''),
+            variant: 'success',
+        );
+
+        $this->loadCandidate($candidate->id, $adjudication);
+    }
+
     public function save(AdjudicationService $adjudication): void
     {
         abort_if($this->version->isClosed(), 422);
@@ -253,6 +381,9 @@ class AddEditScores extends Component
             'availableVoiceParts' => $this->version->availableVoiceParts(),
             'candidateHasRecordings' => $candidate?->hasRecordings() ?? false,
             'versionIsClosed' => $this->version->isClosed(),
+            'recordingsCanBeChanged' => $this->recordingsCanBeChanged(),
+            'replaceableUploads' => $candidate !== null && $this->recordingsCanBeChanged() ? $this->replaceableUploads() : collect(),
+            'recordingExtensions' => $this->allowedRecordingExtensions(),
             // getRawOriginal(), not the enum cast — Larastan can't infer it
             // through the method-based casts() (see PHPStan-quirks memory).
             'candidateStatus' => $candidate !== null ? CandidateStatus::from((string) $candidate->getRawOriginal('status')) : null,
@@ -300,5 +431,35 @@ class AddEditScores extends Component
 
         $this->resetValidation();
         $this->scores = $adjudication->existingScoresFor($judge, $candidate);
+    }
+
+    /** Change Recordings is for Remote auditions only. */
+    private function recordingsCanBeChanged(): bool
+    {
+        return $this->version->getRawOriginal('audition_type') === AuditionType::Remote->value;
+    }
+
+    /**
+     * The selected candidate's teacher-approved uploads, in slot order.
+     *
+     * @return EloquentCollection<int, CandidateUploadFile>
+     */
+    private function replaceableUploads(): EloquentCollection
+    {
+        return CandidateUploadFile::query()
+            ->where('candidate_id', $this->selectedCandidateId)
+            ->where('status', CandidateUploadStatus::Approved->value)
+            ->with('versionUploadFile')
+            ->get()
+            ->sortBy(fn (CandidateUploadFile $upload): int => (int) $upload->versionUploadFile->order_by)
+            ->values();
+    }
+
+    private function allowedRecordingExtensions(): string
+    {
+        return match ($this->version->getRawOriginal('upload_type')) {
+            UploadType::Video->value => 'mp4,mov',
+            default => 'mp3,wav,m4a',
+        };
     }
 }

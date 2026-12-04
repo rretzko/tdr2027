@@ -203,6 +203,14 @@ class Candidate extends Model
     }
 
     /**
+     * @return HasMany<RecordingReplacement, $this>
+     */
+    public function recordingReplacements(): HasMany
+    {
+        return $this->hasMany(RecordingReplacement::class);
+    }
+
+    /**
      * The frozen score tally written at cut-off-decision time
      * (EnsembleCutoffService::acceptCandidate()/rejectCandidate()) — null
      * until this Candidate has been resolved by Ensemble Cut-offs.
