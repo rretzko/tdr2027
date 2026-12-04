@@ -87,16 +87,13 @@
                     </flux:field>
 
                     @if ($recordingsCanBeChanged)
-                        <flux:field class="mt-4">
-                            <flux:label>Change Recordings</flux:label>
-                            <div>
-                                @if ($versionIsClosed)
-                                    <flux:button disabled>Change Recordings</flux:button>
-                                @else
-                                    <flux:button wire:click="openChangeRecordings">Change Recordings</flux:button>
-                                @endif
-                            </div>
-                        </flux:field>
+                        <div class="mt-4">
+                            @if ($versionIsClosed)
+                                <flux:button disabled>Change Recordings</flux:button>
+                            @else
+                                <flux:button wire:click="openChangeRecordings">Change Recordings</flux:button>
+                            @endif
+                        </div>
                     @endif
                 </div>
             </div>
@@ -287,9 +284,20 @@
         <div class="space-y-6">
             <section>
                 <flux:heading size="base" class="mb-2">Caveats</flux:heading>
-                <div class="max-h-64 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-                    {{-- Placeholder: caveats text to come. --}}
-                    <flux:text size="sm" class="italic text-zinc-500">Caveats to come.</flux:text>
+                <div class="max-h-96 space-y-3 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-base dark:border-zinc-700 dark:bg-zinc-900">
+                    <flux:text size="lg">TheDirectorsRoom.com is built around an opinionated foundation that teachers are the ultimate and final decision-maker of their students' registration materials and only materials that the teacher has approved are allowed into the registration workflow.</flux:text>
+                    <flux:text size="lg">The downside to this opinion is that teachers will occasionally submit materials which are incorrect, for example, a Soprano II recording on an Alto II voice part.</flux:text>
+                    <flux:text size="lg">It is TheDirectorsRoom.com's opinion that it remains the teacher's responsibility and that the adjudicators must score the approved recordings according to the event rules.</flux:text>
+                    <flux:text size="lg" class="font-semibold">HOWEVER:</flux:text>
+                    <flux:text size="lg">If your event has an "Honest Mistakes" clause in its rules that allows Event staff to replace recordings as they are identified, please skip the rest of this and click the "I have read the caveats above" checkbox below this form.</flux:text>
+                    <flux:text size="lg">If DON'T have and "Honest Mistakes" clause in the rules and you are replacing approved recordings under Event staff discretion without the general knowledge of your teachers because a teacher made an honest mistake, please note:</flux:text>
+                    <ol class="list-decimal text-base space-y-2 pl-5 text-zinc-500 dark:text-zinc-400">
+                        <li>There are no secrets. If you change approved recordings after the Final Teacher Change date, you will know it, the impacted teacher will know it, the judges in the appropriate rooms will know it and (if it also includes a voice part change) the judges in the receiving room will know it. Shortly, all teachers will know it.</li>
+                        <li>If an adjudicator makes you aware of the mismatch and you replace the recording, you should expect that the same adjudicator has made a similar mistake but their student's adjudicators followed the stated rules and DIDN'T make you aware of the mismatch. You should fully anticipate that the first adjudicator will be on your doorstep after you've closed the events and posted the results demanding that their student receive the same benefit of file replacements. You'll then need to re-open the event, upload the new files, re-convene the appropriate judges, re-adjudicate the recording(s), and quite possibly change the resulting selection of students to your ensembles. This is especially likely where alternating scores are assigned to multiple ensembles.</li>
+                        <li>If a teacher is a serial offender, you may find yourself with a significant task of file replacement.</li>
+                        <li>It becomes your responsibility to upload the correct file.</li>
+                        <li>You will set a precedent for succeeding events and event staff.</li>
+                    </ol>
                 </div>
 
                 <flux:field variant="inline" class="mt-3">
