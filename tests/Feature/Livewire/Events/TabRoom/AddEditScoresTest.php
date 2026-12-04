@@ -6,9 +6,11 @@ use App\Enums\AuditionType;
 use App\Enums\JudgeType;
 use App\Livewire\Events\TabRoom\AddEditScores;
 use App\Models\Candidate;
+use App\Models\CandidateUploadFile;
 use App\Models\Ensemble;
 use App\Models\Event;
 use App\Models\Recording;
+use App\Models\RecordingReplacement;
 use App\Models\RoomJudge;
 use App\Models\Score;
 use App\Models\ScoreCategory;
@@ -16,10 +18,14 @@ use App\Models\ScoreFactor;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\Version;
+use App\Models\VersionDate;
 use App\Models\VersionRoom;
+use App\Models\VersionUploadFile;
 use App\Models\VoicePart;
 use App\Services\AdjudicationService;
+use App\Services\RegistrationHistoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -390,4 +396,189 @@ test('the recordings card is hidden for an in-person audition', function () {
         ->test(AddEditScores::class, ['version' => $version])
         ->assertDontSee('Recordings — Room 1')
         ->assertDontSeeHtml('<audio controls');
+});
+
+/**
+ * Change Recordings: a Scales + Solo rubric in Room 1, an approved upload and
+ * synced recording for each, and one judge score in each category.
+ *
+ * @return array{manager: User, version: Version, candidate: Candidate, scalesUpload: CandidateUploadFile, soloUpload: CandidateUploadFile, teacherUserId: int}
+ */
+function makeChangeRecordingsScenario(): array
+{
+    Storage::fake('s3');
+    $scenario = makeTabRoomScenario();
+    ['version' => $version, 'room' => $room, 'roomJudge' => $roomJudge, 'factor' => $scalesFactor, 'candidate' => $candidate] = $scenario;
+
+    $soloCategory = ScoreCategory::create(['event_id' => $version->event_id, 'version_id' => null, 'description' => 'Solo', 'order_by' => 2]);
+    $soloFactor = ScoreFactor::create([
+        'event_id' => $version->event_id, 'version_id' => null, 'score_category_id' => $soloCategory->id,
+        'description' => 'Musicality', 'abbreviation' => 'MU', 'best' => 5, 'worst' => 1,
+        'interval_by' => 1, 'multiplier' => 1, 'tolerance' => null, 'order_by' => 1,
+    ]);
+    $room->scoreCategories()->attach($soloCategory->id);
+
+    $teacherUserId = (int) $candidate->teacher->user_id;
+    $uploads = [];
+    foreach (['Scales' => 1, 'Solo' => 2] as $name => $order) {
+        $slot = VersionUploadFile::create(['version_id' => $version->id, 'name' => $name, 'order_by' => $order]);
+        $uploads[$name] = CandidateUploadFile::create([
+            'candidate_id' => $candidate->id, 'version_upload_file_id' => $slot->id, 'voice_part_id' => $candidate->voice_part_id,
+            'uploaded_by_user_id' => $teacherUserId, 'url' => 'candidateUploads/old-'.strtolower($name).'.mp3',
+            'original_filename' => "old-{$name}.mp3", 'status' => 'approved', 'uploaded_at' => now(),
+            'decided_at' => now(), 'decided_by_user_id' => $teacherUserId,
+        ]);
+        Recording::create([
+            'version_id' => $version->id, 'candidate_id' => $candidate->id, 'file_type' => $name,
+            'uploaded_by' => $teacherUserId, 'approved_at' => now(), 'approved_by' => $teacherUserId,
+            'url' => 'candidateUploads/old-'.strtolower($name).'.mp3', 'voice_part_id' => $candidate->voice_part_id,
+        ]);
+    }
+
+    app(AdjudicationService::class)->saveScores($roomJudge, $candidate, $version, [$scalesFactor->id => 4, $soloFactor->id => 3]);
+
+    return [
+        'manager' => $scenario['manager'], 'version' => $version, 'candidate' => $candidate,
+        'scalesUpload' => $uploads['Scales'], 'soloUpload' => $uploads['Solo'], 'teacherUserId' => $teacherUserId,
+    ];
+}
+
+test('Change Recordings replaces an approved recording, sends it to judges, removes only that category\'s scores and logs the change', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate, 'scalesUpload' => $scalesUpload, 'soloUpload' => $soloUpload, 'teacherUserId' => $teacherUserId] = makeChangeRecordingsScenario();
+    Storage::disk('s3')->put('candidateUploads/old-scales.mp3', 'old');
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->set("replacementFiles.{$scalesUpload->id}", UploadedFile::fake()->create('new-scales.mp3', 100))
+        ->set('caveatsAcknowledged', true)
+        ->call('replaceRecordings')
+        ->assertHasNoErrors();
+
+    $scalesUpload->refresh();
+    expect($scalesUpload->getRawOriginal('status'))->toBe('approved')
+        ->and($scalesUpload->uploaded_by_user_id)->toBe($manager->id)
+        ->and($scalesUpload->decided_by_user_id)->toBe($teacherUserId)
+        ->and($scalesUpload->original_filename)->toBe('new-scales.mp3')
+        ->and($scalesUpload->url)->not->toBe('candidateUploads/old-scales.mp3');
+
+    $recording = Recording::where('candidate_id', $candidate->id)->where('file_type', 'Scales')->sole();
+    expect($recording->url)->toBe($scalesUpload->url)
+        ->and($recording->uploaded_by)->toBe($manager->id)
+        ->and($recording->approved_by)->toBe($teacherUserId);
+
+    // Only the Scales score is gone; Solo's stays, and its upload is untouched.
+    expect(Score::where('candidate_id', $candidate->id)->pluck('score')->all())->toBe([3])
+        ->and($soloUpload->fresh()->url)->toBe('candidateUploads/old-solo.mp3');
+
+    // The old file is kept and the change is logged.
+    Storage::disk('s3')->assertExists('candidateUploads/old-scales.mp3');
+    $log = RecordingReplacement::sole();
+    expect($log->file_type)->toBe('Scales')
+        ->and($log->previous_url)->toBe('candidateUploads/old-scales.mp3')
+        ->and($log->new_url)->toBe($scalesUpload->url)
+        ->and($log->scores_removed)->toBe(1)
+        ->and($log->replaced_by_user_id)->toBe($manager->id);
+});
+
+test('Change Recordings requires the caveats acknowledgement and at least one file', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeChangeRecordingsScenario();
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->call('replaceRecordings')
+        ->assertHasErrors(['caveatsAcknowledged', 'replacementFiles']);
+
+    expect(RecordingReplacement::count())->toBe(0)
+        ->and(Score::where('candidate_id', $candidate->id)->count())->toBe(2);
+});
+
+test('Change Recordings ignores uploads that are not approved', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate, 'soloUpload' => $soloUpload] = makeChangeRecordingsScenario();
+    $soloUpload->update(['status' => 'pending']);
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->set("replacementFiles.{$soloUpload->id}", UploadedFile::fake()->create('new-solo.mp3', 100))
+        ->set('caveatsAcknowledged', true)
+        ->call('replaceRecordings')
+        ->assertHasErrors(['replacementFiles']);
+
+    expect(RecordingReplacement::count())->toBe(0);
+});
+
+test('Change Recordings rejects a file with the wrong extension', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate, 'scalesUpload' => $scalesUpload] = makeChangeRecordingsScenario();
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->set("replacementFiles.{$scalesUpload->id}", UploadedFile::fake()->create('scales.pdf', 100))
+        ->set('caveatsAcknowledged', true)
+        ->call('replaceRecordings')
+        ->assertHasErrors(["replacementFiles.{$scalesUpload->id}"]);
+
+    expect(RecordingReplacement::count())->toBe(0);
+});
+
+test('Change Recordings still works after the teacher cut-off', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate, 'scalesUpload' => $scalesUpload] = makeChangeRecordingsScenario();
+    VersionDate::create(['version_id' => $version->id, 'date_type' => 'final_teacher_changes', 'start_at' => now()->subDay()]);
+    expect($version->fresh()->registrationClosedToTeachers())->toBeTrue();
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->set("replacementFiles.{$scalesUpload->id}", UploadedFile::fake()->create('new-scales.mp3', 100))
+        ->set('caveatsAcknowledged', true)
+        ->call('replaceRecordings')
+        ->assertHasNoErrors();
+
+    expect(RecordingReplacement::count())->toBe(1);
+});
+
+test('Change Recordings is rejected on a closed version', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeChangeRecordingsScenario();
+    $version->update(['status' => 'closed']);
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->assertStatus(422);
+});
+
+test('Change Recordings is hidden and refused for an in-person audition', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeChangeRecordingsScenario();
+    $version->update(['audition_type' => AuditionType::InPerson]);
+
+    $component = Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version]);
+
+    $component->assertDontSeeHtml('openChangeRecordings');
+    $component->call('openChangeRecordings')->assertStatus(403);
+});
+
+test('a recording replacement appears in the candidate\'s Registration History', function () {
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate, 'scalesUpload' => $scalesUpload] = makeChangeRecordingsScenario();
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $candidate->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('openChangeRecordings')
+        ->set("replacementFiles.{$scalesUpload->id}", UploadedFile::fake()->create('new-scales.mp3', 100))
+        ->set('caveatsAcknowledged', true)
+        ->call('replaceRecordings');
+
+    $descriptions = collect(app(RegistrationHistoryService::class)->forCandidate($candidate->fresh())->entries)->pluck('description');
+
+    expect($descriptions)->toContain('Recording replaced by Event staff: Scales (new-scales.mp3)');
 });

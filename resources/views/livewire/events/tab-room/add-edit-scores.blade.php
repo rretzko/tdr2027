@@ -85,6 +85,16 @@
                         </div>
                         <flux:error name="newVoicePartId" />
                     </flux:field>
+
+                    @if ($recordingsCanBeChanged)
+                        <div class="mt-4">
+                            @if ($versionIsClosed)
+                                <flux:button disabled>Change Recordings</flux:button>
+                            @else
+                                <flux:button wire:click="openChangeRecordings">Change Recordings</flux:button>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
         </flux:card>
@@ -265,6 +275,82 @@
                 <flux:button variant="ghost">Cancel</flux:button>
             </flux:modal.close>
             <flux:button variant="danger" wire:click="changeVoicePart">Change voice part</flux:button>
+        </div>
+    </flux:modal>
+    {{-- Change Recordings modal: Event staff replace teacher-approved recordings. --}}
+    <flux:modal name="change-recordings" class="w-full max-w-2xl">
+        <flux:heading size="lg" class="mb-4">Change Recordings{{ $candidate ? ' for '.$candidate->student->user->name : '' }}</flux:heading>
+
+        <div class="space-y-6">
+            <section>
+                <flux:heading size="base" class="mb-2">Caveats</flux:heading>
+                <div class="max-h-96 space-y-3 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-base dark:border-zinc-700 dark:bg-zinc-900">
+                    <flux:text size="lg">TheDirectorsRoom.com is built around an opinionated foundation that teachers are the ultimate and final decision-maker of their students' registration materials and only materials that the teacher has approved are allowed into the registration workflow.</flux:text>
+                    <flux:text size="lg">The downside to this opinion is that teachers will occasionally submit materials which are incorrect, for example, a Soprano II recording on an Alto II voice part.</flux:text>
+                    <flux:text size="lg">It is TheDirectorsRoom.com's opinion that it remains the teacher's responsibility and that the adjudicators must score the approved recordings according to the event rules.</flux:text>
+                    <flux:text size="lg" class="font-semibold">HOWEVER:</flux:text>
+                    <flux:text size="lg">If your event has an "Honest Mistakes" clause in its rules that allows Event staff to replace recordings as they are identified, please skip the rest of this and click the "I have read the caveats above" checkbox below this form.</flux:text>
+                    <flux:text size="lg">If DON'T have and "Honest Mistakes" clause in the rules and you are replacing approved recordings under Event staff discretion without the general knowledge of your teachers because a teacher made an honest mistake, please note:</flux:text>
+                    <ol class="list-decimal text-base space-y-2 pl-5 text-zinc-500 dark:text-zinc-400">
+                        <li>There are no secrets. If you change approved recordings after the Final Teacher Change date, you will know it, the impacted teacher will know it, the judges in the appropriate rooms will know it and (if it also includes a voice part change) the judges in the receiving room will know it. Shortly, all teachers will know it.</li>
+                        <li>If an adjudicator makes you aware of the mismatch and you replace the recording, you should expect that the same adjudicator has made a similar mistake but their student's adjudicators followed the stated rules and DIDN'T make you aware of the mismatch. You should fully anticipate that the first adjudicator will be on your doorstep after you've closed the events and posted the results demanding that their student receive the same benefit of file replacements. You'll then need to re-open the event, upload the new files, re-convene the appropriate judges, re-adjudicate the recording(s), and quite possibly change the resulting selection of students to your ensembles. This is especially likely where alternating scores are assigned to multiple ensembles.</li>
+                        <li>If a teacher is a serial offender, you may find yourself with a significant task of file replacement.</li>
+                        <li>It becomes your responsibility to upload the correct file.</li>
+                        <li>You will set a precedent for succeeding events and event staff.</li>
+                    </ol>
+                </div>
+
+                <flux:field variant="inline" class="mt-3">
+                    <flux:checkbox wire:model="caveatsAcknowledged" />
+                    <flux:label>I have read the caveats above.</flux:label>
+                </flux:field>
+                <flux:error name="caveatsAcknowledged" />
+            </section>
+
+            <section>
+                <flux:heading size="base" class="mb-2">Upload</flux:heading>
+
+                @if ($replaceableUploads->isEmpty())
+                    <flux:text size="sm" class="text-zinc-500">This candidate has no teacher-approved recordings to replace.</flux:text>
+                @else
+                    <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4">
+                        <flux:callout.text>
+                            A replacement goes straight to the judges as teacher-approved. Every score already entered for that recording's category is removed, in every Room. The replaced file is kept.
+                        </flux:callout.text>
+                    </flux:callout>
+
+                    <div class="space-y-4">
+                        @foreach ($replaceableUploads as $upload)
+                            <div wire:key="replace-recording-{{ $upload->id }}">
+                                <flux:field>
+                                    <flux:label class="capitalize">{{ $upload->versionUploadFile->name }}</flux:label>
+                                    <flux:description>Current file: {{ $upload->original_filename ?? 'unknown' }}</flux:description>
+                                    <flux:input type="file" wire:model="replacementFiles.{{ $upload->id }}" accept="{{ collect(explode(',', $recordingExtensions))->map(fn ($ext) => '.'.$ext)->implode(',') }}" />
+                                    <flux:error name="replacementFiles.{{ $upload->id }}" />
+                                </flux:field>
+                                <div wire:loading wire:target="replacementFiles.{{ $upload->id }}" class="mt-1">
+                                    <flux:text size="sm" class="text-zinc-500">Uploading…</flux:text>
+                                </div>
+                                @if (isset($replacementWarnings[$upload->id]))
+                                    <flux:callout variant="warning" icon="exclamation-triangle" class="mt-2">
+                                        <flux:callout.text>{{ $replacementWarnings[$upload->id] }} You can still upload it.</flux:callout.text>
+                                    </flux:callout>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+                <flux:error name="replacementFiles" class="mt-2" />
+            </section>
+        </div>
+
+        <div class="mt-6 flex justify-end gap-3">
+            <flux:modal.close>
+                <flux:button variant="ghost">Cancel</flux:button>
+            </flux:modal.close>
+            @if ($replaceableUploads->isNotEmpty())
+                <flux:button variant="danger" wire:click="replaceRecordings" wire:loading.attr="disabled" wire:target="replacementFiles,replaceRecordings" x-bind:disabled="!$wire.caveatsAcknowledged">Upload</flux:button>
+            @endif
         </div>
     </flux:modal>
 </div>
