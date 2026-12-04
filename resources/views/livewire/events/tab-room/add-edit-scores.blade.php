@@ -85,6 +85,19 @@
                         </div>
                         <flux:error name="newVoicePartId" />
                     </flux:field>
+
+                    @if ($recordingsCanBeChanged)
+                        <flux:field class="mt-4">
+                            <flux:label>Change Recordings</flux:label>
+                            <div>
+                                @if ($versionIsClosed)
+                                    <flux:button disabled>Change Recordings</flux:button>
+                                @else
+                                    <flux:button wire:click="openChangeRecordings">Change Recordings</flux:button>
+                                @endif
+                            </div>
+                        </flux:field>
+                    @endif
                 </div>
             </div>
         </flux:card>
@@ -265,6 +278,71 @@
                 <flux:button variant="ghost">Cancel</flux:button>
             </flux:modal.close>
             <flux:button variant="danger" wire:click="changeVoicePart">Change voice part</flux:button>
+        </div>
+    </flux:modal>
+    {{-- Change Recordings modal: Event staff replace teacher-approved recordings. --}}
+    <flux:modal name="change-recordings" class="w-full max-w-2xl">
+        <flux:heading size="lg" class="mb-4">Change Recordings{{ $candidate ? ' for '.$candidate->student->user->name : '' }}</flux:heading>
+
+        <div class="space-y-6">
+            <section>
+                <flux:heading size="base" class="mb-2">Caveats</flux:heading>
+                <div class="max-h-64 overflow-y-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                    {{-- Placeholder: caveats text to come. --}}
+                    <flux:text size="sm" class="italic text-zinc-500">Caveats to come.</flux:text>
+                </div>
+
+                <flux:field variant="inline" class="mt-3">
+                    <flux:checkbox wire:model="caveatsAcknowledged" />
+                    <flux:label>I have read the caveats above.</flux:label>
+                </flux:field>
+                <flux:error name="caveatsAcknowledged" />
+            </section>
+
+            <section>
+                <flux:heading size="base" class="mb-2">Upload</flux:heading>
+
+                @if ($replaceableUploads->isEmpty())
+                    <flux:text size="sm" class="text-zinc-500">This candidate has no teacher-approved recordings to replace.</flux:text>
+                @else
+                    <flux:callout variant="warning" icon="exclamation-triangle" class="mb-4">
+                        <flux:callout.text>
+                            A replacement goes straight to the judges as teacher-approved. Every score already entered for that recording's category is removed, in every Room. The replaced file is kept.
+                        </flux:callout.text>
+                    </flux:callout>
+
+                    <div class="space-y-4">
+                        @foreach ($replaceableUploads as $upload)
+                            <div wire:key="replace-recording-{{ $upload->id }}">
+                                <flux:field>
+                                    <flux:label class="capitalize">{{ $upload->versionUploadFile->name }}</flux:label>
+                                    <flux:description>Current file: {{ $upload->original_filename ?? 'unknown' }}</flux:description>
+                                    <flux:input type="file" wire:model="replacementFiles.{{ $upload->id }}" accept="{{ collect(explode(',', $recordingExtensions))->map(fn ($ext) => '.'.$ext)->implode(',') }}" />
+                                    <flux:error name="replacementFiles.{{ $upload->id }}" />
+                                </flux:field>
+                                <div wire:loading wire:target="replacementFiles.{{ $upload->id }}" class="mt-1">
+                                    <flux:text size="sm" class="text-zinc-500">Uploading…</flux:text>
+                                </div>
+                                @if (isset($replacementWarnings[$upload->id]))
+                                    <flux:callout variant="warning" icon="exclamation-triangle" class="mt-2">
+                                        <flux:callout.text>{{ $replacementWarnings[$upload->id] }} You can still upload it.</flux:callout.text>
+                                    </flux:callout>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+                <flux:error name="replacementFiles" class="mt-2" />
+            </section>
+        </div>
+
+        <div class="mt-6 flex justify-end gap-3">
+            <flux:modal.close>
+                <flux:button variant="ghost">Cancel</flux:button>
+            </flux:modal.close>
+            @if ($replaceableUploads->isNotEmpty())
+                <flux:button variant="danger" wire:click="replaceRecordings" wire:loading.attr="disabled" wire:target="replacementFiles,replaceRecordings" x-bind:disabled="!$wire.caveatsAcknowledged">Upload</flux:button>
+            @endif
         </div>
     </flux:modal>
 </div>

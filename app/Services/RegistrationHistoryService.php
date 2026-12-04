@@ -211,7 +211,7 @@ class RegistrationHistoryService
             'student.user', 'student.schools', 'student.homeAddress', 'student.emergencyContacts',
             'school', 'teacher.user', 'voicePart', 'applicationCertifiedBy',
             'statusHistory.user', 'uploadFiles.versionUploadFile', 'uploadFiles.uploadedBy', 'uploadFiles.decidedBy',
-            'feeWaivers.waivedBy',
+            'feeWaivers.waivedBy', 'recordingReplacements.replacedBy',
         ]);
     }
 
@@ -254,6 +254,11 @@ class RegistrationHistoryService
                 $original = $file->original_filename !== null ? " ({$file->original_filename})" : '';
                 $add($file->created_at, "Recording uploaded: {$slot}{$original}", $file->uploadedBy);
                 $add($this->at($file, 'decided_at'), "Recording approved: {$slot}", $file->decidedBy);
+            }
+
+            foreach ($candidate->recordingReplacements as $replacement) {
+                $original = $replacement->new_original_filename !== null ? " ({$replacement->new_original_filename})" : '';
+                $add($replacement->created_at, "Recording replaced by Event staff: {$replacement->file_type}{$original}", $replacement->replacedBy);
             }
 
             $add($this->at($candidate, 'application_candidate_signed_at'), 'Candidate signature recorded');
