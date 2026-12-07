@@ -38,6 +38,15 @@ class Index extends Component
 {
     use WithPagination;
 
+    /**
+     * Studios rarely have a domain of their own, so a studio director whose only
+     * address is a personal one (e.g. Gmail) would otherwise be unable to save a
+     * school email at all. For a studio, a personal-provider address is accepted
+     * only when it is the teacher's own account email — it then auto-verifies via
+     * schoolEmailVerificationFields() exactly as it would for any school.
+     */
+    private const STUDIO_PERSONAL_EMAIL_MESSAGE = 'For a studio, a personal email provider (e.g. Gmail) is only accepted if it is the same as your account email. Use your account email, or an address on your studio\'s own domain.';
+
     #[Url]
     public string $search = '';
 
@@ -237,7 +246,36 @@ class Index extends Component
             return null;
         }
 
+        if ($this->isStudioInScope($this->linkingSchoolId ?? $this->editingSchoolId)) {
+            return $this->matchesAccountEmail($this->edit_school_email)
+                ? null
+                : self::STUDIO_PERSONAL_EMAIL_MESSAGE;
+        }
+
         return 'This looks like a personal email provider. School emails need to be on your school\'s own domain.';
+    }
+
+    /**
+     * Whether the school in scope is a studio. An existing school (being edited or
+     * linked to) is judged by its stored type, not edit_type, so switching the Type
+     * radio from School to Studio in the same save can't unlock the studio
+     * exemption for a real school. Only a brand-new school (null id) uses edit_type.
+     * Validation passes the id of the school actually being saved rather than
+     * reading linkingSchoolId/editingSchoolId, since those public properties can
+     * be set client-side independently of the school the save writes to.
+     */
+    private function isStudioInScope(?int $schoolId): bool
+    {
+        if ($schoolId !== null) {
+            return School::find($schoolId)?->getRawOriginal('type') === SchoolType::Studio->value;
+        }
+
+        return $this->edit_type === SchoolType::Studio->value;
+    }
+
+    private function matchesAccountEmail(string $email): bool
+    {
+        return mb_strtolower(trim($email)) === mb_strtolower(trim($this->teacher()->user->email));
     }
 
     /**
@@ -299,7 +337,7 @@ class Index extends Component
         $teacher = $this->teacher();
         $school = School::findOrFail($schoolId);
 
-        $this->validate($this->teacherRelationshipValidationRules());
+        $this->validate($this->teacherRelationshipValidationRules($school->id));
 
         $existingPivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $teacher->id)->first();
         $newSchoolEmail = $this->edit_school_email !== '' ? $this->edit_school_email : null;
@@ -476,7 +514,7 @@ class Index extends Component
     private function schoolValidationRules(?int $ignoreSchoolId): array
     {
         return [
-            ...$this->teacherRelationshipValidationRules(),
+            ...$this->teacherRelationshipValidationRules($ignoreSchoolId),
             'edit_name' => [
                 'required', 'string', 'max:255',
                 Rule::unique('schools', 'name')->where('zip_code', $this->edit_zip_code)->ignore($ignoreSchoolId),
@@ -497,12 +535,16 @@ class Index extends Component
      *
      * @return array<string, array<int, mixed>>
      */
-    private function teacherRelationshipValidationRules(): array
+    private function teacherRelationshipValidationRules(?int $schoolId): array
     {
         $schoolEmailRules = ['required', 'email', 'max:255'];
 
         if ($this->edit_school_email !== '') {
-            $schoolEmailRules[] = new NotCommercialEmailDomain;
+            if (! $this->isStudioInScope($schoolId)) {
+                $schoolEmailRules[] = new NotCommercialEmailDomain;
+            } elseif (! $this->matchesAccountEmail($this->edit_school_email)) {
+                $schoolEmailRules[] = new NotCommercialEmailDomain(self::STUDIO_PERSONAL_EMAIL_MESSAGE);
+            }
         }
 
         return [
@@ -532,7 +574,7 @@ class Index extends Component
         }
 
         if ($newSchoolEmail !== null
-            && $newSchoolEmail === $teacher->user->email
+            && mb_strtolower(trim($newSchoolEmail)) === mb_strtolower(trim($teacher->user->email))
             && $teacher->user->hasVerifiedEmail()
         ) {
             return ['verified_at' => now()];
