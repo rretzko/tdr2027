@@ -116,3 +116,20 @@ test('emergency contact phones are displayed formatted', function () {
         ->assertSee('Home: (609) 555-0000')
         ->assertDontSee('2015551234');
 });
+
+test('editing an emergency contact prefills its phones formatted', function () {
+    $user = makeEmergencyContactsUser();
+    $contact = EmergencyContact::factory()->create([
+        'student_id' => $user->student->id,
+        'cell_phone' => '2015551234',
+        'work_phone' => null,
+        'home_phone' => '6095550000',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(EmergencyContacts::class)
+        ->call('editEmergencyContact', $contact->id)
+        ->assertSet('ec_cell_phone', '(201) 555-1234')
+        ->assertSet('ec_work_phone', '')
+        ->assertSet('ec_home_phone', '(609) 555-0000');
+});

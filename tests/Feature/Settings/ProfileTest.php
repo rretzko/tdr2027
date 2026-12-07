@@ -139,3 +139,24 @@ test('a non-image file is rejected', function () {
 
     expect($user->refresh()->photo_path)->toBeNull();
 });
+
+test('the cell phone is prefilled formatted', function () {
+    $user = User::factory()->create(['cell_phone' => '7325550142']);
+
+    Livewire::actingAs($user)
+        ->test(Profile::class)
+        ->assertSet('cell_phone', '(732) 555-0142');
+});
+
+test('a masked cell phone already used by another account is rejected', function () {
+    $user = User::factory()->create(['cell_phone' => '7325550142']);
+    User::factory()->create(['cell_phone' => '8565550177']);
+
+    Livewire::actingAs($user)
+        ->test(Profile::class)
+        ->set('cell_phone', '(856) 555-0177')
+        ->call('update')
+        ->assertHasErrors(['cell_phone']);
+
+    expect($user->refresh()->cell_phone)->toBe('7325550142');
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Settings;
 
 use App\Models\Pronoun;
+use App\Support\PhoneNormalizer;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -50,7 +51,7 @@ class Profile extends Component
         $this->suffix_name = (string) $user->suffix_name;
         $this->pronoun_id = $user->pronoun_id !== null ? (string) $user->pronoun_id : '';
         $this->email = (string) $user->email;
-        $this->cell_phone = (string) $user->cell_phone;
+        $this->cell_phone = PhoneNormalizer::format($user->cell_phone) ?? '';
     }
 
     /**

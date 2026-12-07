@@ -499,7 +499,7 @@ test('editEmergencyContact populates the form from the existing contact', functi
         ->assertSet('editingEmergencyContactId', $ec->id)
         ->assertSet('ec_name', 'Pat Guardian')
         ->assertSet('ec_relationship', EmergencyContactRelationship::Mother->value)
-        ->assertSet('ec_cell_phone', '5551234567')
+        ->assertSet('ec_cell_phone', '(555) 123-4567')
         ->assertSet('ec_email', 'pat@example.com');
 });
 

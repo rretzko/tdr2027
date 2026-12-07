@@ -15,12 +15,14 @@ use App\Models\Candidate;
 use App\Models\Phone;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\User;
 use App\Models\Version;
 use App\Models\VoicePart;
 use App\Services\CandidateService;
 use App\Services\VersionRoleAssignmentService;
 use App\Services\VoicePartChangeService;
 use App\Support\NameSearch;
+use App\Support\PhoneNormalizer;
 use Flux\Flux;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -161,8 +163,8 @@ class ParticipatingCandidates extends Component
             ->get()
             ->mapWithKeys(fn (VoicePart $voicePart): array => [$voicePart->id => $voicePart->name])
             ->all();
-        $this->edit_home_phone = Phone::where('user_id', $user->id)->where('type', PhoneType::Home->value)->value('raw_number') ?? '';
-        $this->edit_cell_phone = (string) $user->cell_phone;
+        $this->edit_home_phone = PhoneNormalizer::format(Phone::where('user_id', $user->id)->where('type', PhoneType::Home->value)->value('raw_number')) ?? '';
+        $this->edit_cell_phone = PhoneNormalizer::format($user->cell_phone) ?? '';
         $this->edit_emergency_contact_id = (string) $candidate->emergency_contact_id;
         $this->editEmergencyContactOptions = $candidate->student->emergencyContacts
             ->map(fn ($contact): array => ['id' => $contact->id, 'name' => $contact->name])
@@ -227,6 +229,15 @@ class ParticipatingCandidates extends Component
         }
 
         $user = $candidate->student->user;
+
+        $cellDigits = PhoneNormalizer::normalize($validated['edit_cell_phone']);
+
+        if ($cellDigits !== null && User::where('cell_phone', $cellDigits)->whereKeyNot($user->id)->exists()) {
+            $this->addError('edit_cell_phone', 'That cell phone number is already in use.');
+
+            return;
+        }
+
         $user->update([
             'first_name' => $validated['edit_first_name'],
             'middle_name' => $validated['edit_middle_name'] !== '' ? $validated['edit_middle_name'] : null,

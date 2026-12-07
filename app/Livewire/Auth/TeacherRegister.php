@@ -8,7 +8,9 @@ use App\Actions\Fortify\PasswordValidationRules;
 use App\Livewire\Auth\Concerns\GuardsAgainstBotRegistration;
 use App\Models\Pronoun;
 use App\Models\Teacher;
+use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -65,9 +67,12 @@ class TeacherRegister extends Component
 
         $this->ensureTurnstilePassed('tdr-register');
 
-        $this->validate([
-            'cell_phone' => ['required', 'string', 'min:10', 'max:20', Rule::unique('users', 'cell_phone')],
-        ]);
+        // Validate the digits (what users.cell_phone stores), not the masked
+        // "(201) 755-4083" text, so unique/min:10 compare like with like.
+        Validator::make(
+            ['cell_phone' => PhoneNormalizer::normalize($this->cell_phone) ?? ''],
+            ['cell_phone' => ['required', 'string', 'min:10', 'max:20', Rule::unique('users', 'cell_phone')]],
+        )->validate();
 
         $data = $this->only([
             'honorific', 'first_name', 'middle_name', 'last_name', 'suffix_name',

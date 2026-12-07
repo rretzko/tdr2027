@@ -7,6 +7,7 @@ namespace App\Livewire\Sfdi;
 use App\Enums\EmergencyContactRelationship;
 use App\Models\EmergencyContact;
 use App\Models\Student;
+use App\Support\PhoneNormalizer;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -56,9 +57,9 @@ class EmergencyContacts extends Component
         $this->ec_name = $ec->name;
         $this->ec_relationship = (string) $ec->getRawOriginal('relationship');
         $this->ec_email = $ec->email ?? '';
-        $this->ec_cell_phone = $ec->cell_phone ?? '';
-        $this->ec_work_phone = $ec->work_phone ?? '';
-        $this->ec_home_phone = $ec->home_phone ?? '';
+        $this->ec_cell_phone = PhoneNormalizer::format($ec->cell_phone) ?? '';
+        $this->ec_work_phone = PhoneNormalizer::format($ec->work_phone) ?? '';
+        $this->ec_home_phone = PhoneNormalizer::format($ec->home_phone) ?? '';
         $this->resetErrorBag();
         $this->modal('emergency-contact')->show();
     }

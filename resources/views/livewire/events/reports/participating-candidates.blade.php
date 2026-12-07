@@ -209,8 +209,8 @@
             @endif
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <flux:input wire:model="edit_home_phone" label="Home phone" type="tel" />
-                <flux:input wire:model="edit_cell_phone" label="Cell phone" type="tel" />
+                <flux:input wire:model="edit_home_phone" label="Home phone" type="tel" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
+                <flux:input wire:model="edit_cell_phone" label="Cell phone" type="tel" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
             </div>
 
             <flux:select wire:model="edit_emergency_contact_id" label="Emergency Contact" placeholder="Select an emergency contact...">

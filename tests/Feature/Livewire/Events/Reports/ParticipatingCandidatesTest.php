@@ -201,7 +201,7 @@ test('edit populates the form fields from the candidate', function () {
         ->call('edit', $candidate->id)
         ->assertSet('edit_first_name', 'Jamie')
         ->assertSet('edit_last_name', 'Rivera')
-        ->assertSet('edit_home_phone', '5551234567');
+        ->assertSet('edit_home_phone', '(555) 123-4567');
 });
 
 test('save updates the candidate\'s name, voice part, phones, and emergency contact', function () {
@@ -484,4 +484,25 @@ test('syncing waivers leaves fee types outside the manageable set untouched', fu
     expect($result['added'])->toBe([FeeType::Registration])
         ->and($result['removed'])->toBe([])
         ->and(CandidateFeeWaiver::where('candidate_id', $candidate->id)->count())->toBe(2);
+});
+
+test('save stores a masked cell phone as digits and rejects one already used by another account', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    $candidate = makeParticipatingCandidate($version);
+    User::factory()->create(['cell_phone' => '6095551234']);
+
+    $component = Livewire::actingAs($founder)
+        ->test(ParticipatingCandidates::class, ['version' => $version])
+        ->call('edit', $candidate->id)
+        ->set('edit_cell_phone', '(609) 555-1234')
+        ->call('save')
+        ->assertHasErrors(['edit_cell_phone']);
+
+    $component->set('edit_cell_phone', '(609) 555-9999')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($candidate->student->user->refresh()->cell_phone)->toBe('6095559999');
 });
