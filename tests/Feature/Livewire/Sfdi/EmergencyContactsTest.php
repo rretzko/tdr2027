@@ -99,3 +99,20 @@ test('a student can remove their own emergency contact', function () {
 
     expect(EmergencyContact::find($ec->id))->toBeNull();
 });
+
+test('emergency contact phones are displayed formatted', function () {
+    $user = makeEmergencyContactsUser();
+    EmergencyContact::factory()->create([
+        'student_id' => $user->student->id,
+        'cell_phone' => '2015551234',
+        'work_phone' => '9735556789',
+        'home_phone' => '6095550000',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test(EmergencyContacts::class)
+        ->assertSee('Cell: (201) 555-1234')
+        ->assertSee('Work: (973) 555-6789')
+        ->assertSee('Home: (609) 555-0000')
+        ->assertDontSee('2015551234');
+});

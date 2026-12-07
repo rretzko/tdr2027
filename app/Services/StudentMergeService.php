@@ -270,7 +270,7 @@ class StudentMergeService
                 ? 0
                 : DB::table('phones')->whereIn('id', $plan['phone_ids_to_move'])->update(['user_id' => $winner->user_id, 'updated_at' => now()]);
             $log[] = ['phones moved to winner User', (string) $moved];
-            $log[] = ['phone numbers discarded (winner has a different one)', $plan['discarded'] === [] ? 'none' : implode(', ', $plan['discarded'])];
+            $log[] = ['phone numbers discarded (winner has a different one)', $plan['discarded'] === [] ? 'none' : implode(', ', array_map(fn (string $phone): string => PhoneNormalizer::format($phone) ?? $phone, $plan['discarded']))];
 
             $loserUser->pageVisits()->delete();
             $loserUser->phones()->delete();
