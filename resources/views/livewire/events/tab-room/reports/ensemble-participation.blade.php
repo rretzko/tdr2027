@@ -55,11 +55,11 @@
                     <div class="mt-2 space-y-1 text-sm text-zinc-500">
                         <div>{{ $row['candidate']->school->name ?? '—' }} — Grade {{ $row['candidate']->student->grade ?? '—' }}</div>
                         <div>{{ $row['candidate']->teacher->user->name }} ({{ $row['candidate']->teacher->user->email }})</div>
-                        <div>Emergency: {{ $row['candidate']->emergencyContact->name ?? '—' }} {{ $row['candidate']->emergencyContact->preferred_phone ?? '' }}</div>
+                        <div>Emergency: {{ $row['candidate']->emergencyContact->name ?? '—' }} {{ \App\Support\PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) }}</div>
                         @foreach ($extraColumns as $column)
                             <div>{{ $column['label'] }}: {{ $column['value']($row['candidate']) ?: '—' }}</div>
                         @endforeach
-                        <div>Total: {{ $row['total'] }}</div>
+                        <div>Score: {{ $row['total'] }}</div>
                     </div>
                 </flux:card>
             @endforeach
@@ -77,7 +77,7 @@
                     @foreach ($extraColumns as $column)
                         <flux:table.column>{{ $column['label'] }}</flux:table.column>
                     @endforeach
-                    <flux:table.column align="center">Total</flux:table.column>
+                    <flux:table.column align="center">Score</flux:table.column>
                 </flux:table.columns>
 
                 <flux:table.rows>
@@ -94,7 +94,7 @@
                             <flux:table.cell>
                                 {{ $row['candidate']->emergencyContact->name ?? '—' }}
                                 @if ($row['candidate']->emergencyContact?->preferred_phone)
-                                    <flux:text size="sm" class="text-zinc-500 block">{{ $row['candidate']->emergencyContact->preferred_phone }}</flux:text>
+                                    <flux:text size="sm" class="text-zinc-500 block">{{ \App\Support\PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) }}</flux:text>
                                 @endif
                             </flux:table.cell>
                             @foreach ($extraColumns as $column)

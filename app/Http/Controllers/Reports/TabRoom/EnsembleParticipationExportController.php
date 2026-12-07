@@ -10,6 +10,7 @@ use App\Models\Version;
 use App\Services\EnsembleCutoffService;
 use App\Services\TabRoomReportService;
 use App\Services\VersionRoleAssignmentService;
+use App\Support\PhoneNormalizer;
 use App\Support\Reports\CsvExport;
 use App\Support\Reports\EnsembleParticipationColumns;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -29,7 +30,7 @@ class EnsembleParticipationExportController extends Controller
         $extraColumns = EnsembleParticipationColumns::for($version);
 
         if ($format === 'csv') {
-            $headers = ['Candidate #', 'Student', 'Grade', 'Voice Part', 'School', 'Teacher', 'Teacher Email', 'Emergency Contact', 'Emergency Phone', ...array_column($extraColumns, 'label'), 'Total'];
+            $headers = ['Candidate #', 'Student', 'Grade', 'Voice Part', 'School', 'Teacher', 'Teacher Email', 'Emergency Contact', 'Emergency Phone', ...array_column($extraColumns, 'label'), 'Score'];
 
             return CsvExport::stream(
                 "ensemble-participation-{$ensemble->id}.csv",
@@ -43,7 +44,7 @@ class EnsembleParticipationExportController extends Controller
                     $row['candidate']->teacher->user->name,
                     $row['candidate']->teacher->user->email,
                     $row['candidate']->emergencyContact->name ?? '',
-                    $row['candidate']->emergencyContact->preferred_phone ?? '',
+                    PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) ?? '',
                     ...array_map(fn (array $column): string => $column['value']($row['candidate']), $extraColumns),
                     $row['total'],
                 ]),
