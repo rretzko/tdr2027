@@ -6,6 +6,7 @@ use App\Enums\CandidateStatus;
 use App\Enums\ShirtSize;
 use App\Livewire\Events\TabRoom\Reports\EnsembleParticipation;
 use App\Models\Candidate;
+use App\Models\EmergencyContact;
 use App\Models\Ensemble;
 use App\Models\Event;
 use App\Models\User;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
 
 uses(RefreshDatabase::class);
 
@@ -103,4 +105,36 @@ test('shows the height column with its inch mark when the Version requires heigh
         ->set('ensembleId', $ensemble->id)
         ->assertSee('Height')
         ->assertSee('70"');
+});
+
+test('formats the emergency contact phone and teacher cell as phone numbers on the page and CSV', function () {
+    $manager = User::factory()->create();
+    actingAs($manager);
+    $event = Event::factory()->create();
+    $version = Version::factory()->create(['event_id' => $event->id, 'status' => 'active', 'teacher_cell' => true]);
+    grantVersionRole($manager, $version, 'Tab Room Manager');
+
+    $ensemble = Ensemble::factory()->create(['event_id' => $event->id]);
+    $voicePart = VoicePart::factory()->create();
+    $candidate = Candidate::factory()->create(['version_id' => $version->id, 'voice_part_id' => $voicePart->id, 'status' => CandidateStatus::Accepted, 'accepted_ensemble_id' => $ensemble->id]);
+    $contact = EmergencyContact::factory()->create(['student_id' => $candidate->student_id, 'cell_phone' => '2017554083']);
+    $candidate->update(['emergency_contact_id' => $contact->id]);
+    $candidate->teacher->user->update(['cell_phone' => '6095551234']);
+
+    Livewire::actingAs($manager)
+        ->test(EnsembleParticipation::class, ['version' => $version])
+        ->set('ensembleId', $ensemble->id)
+        ->assertSee('(201) 755-4083')
+        ->assertSee('(609) 555-1234')
+        ->assertSee('Score')
+        ->assertDontSee('2017554083');
+
+    $csv = get(route('events.versions.tab-room.reports.ensemble-participation.export', ['version' => $version, 'format' => 'csv', 'ensemble_id' => $ensemble->id]))
+        ->assertOk()
+        ->streamedContent();
+
+    expect($csv)->toContain('Score')
+        ->toContain('(201) 755-4083')
+        ->toContain('(609) 555-1234')
+        ->and(str_contains($csv, '2017554083'))->toBeFalse();
 });

@@ -9,7 +9,7 @@
 | School | {{ $schoolName ?? '—' }} |
 | County | {{ $countyName ?? '—' }} |
 | Email | {{ $requestingTeacher->user->email }} |
-| Cell phone | {{ $requestingTeacher->user->cell_phone ?? '—' }} |
+| Cell phone | {{ \App\Support\PhoneNormalizer::format($requestingTeacher->user->cell_phone) ?? '—' }} |
 | Membership # | {{ $membershipNumber ?? '—' }} |
 | Membership expires | {{ $membershipExpiresAt ?? '—' }} |
 </x-mail::table>

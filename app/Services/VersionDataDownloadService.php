@@ -37,6 +37,7 @@ use App\Models\Version;
 use App\Models\VersionInvitation;
 use App\Models\VoicePart;
 use App\Support\ClassOfCalculator;
+use App\Support\PhoneNormalizer;
 use BackedEnum;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -446,7 +447,7 @@ class VersionDataDownloadService
                 'emergency_contact.name' => $this->display($contact?->name),
                 'emergency_contact.relationship' => $this->rawEnum($contact, 'relationship', EmergencyContactRelationship::class),
                 'emergency_contact.email' => $this->display($contact?->email),
-                'emergency_contact.phone' => $this->display($contact?->preferred_phone),
+                'emergency_contact.phone' => $this->display(PhoneNormalizer::format($contact?->preferred_phone)),
                 'application.candidate_signed_at' => $this->dateTime($candidate->application_candidate_signed_at),
                 'application.parent_signed_at' => $this->dateTime($candidate->application_parent_signed_at),
                 'application.certified_at' => $this->dateTime($candidate->application_certified_at),
@@ -588,7 +589,7 @@ class VersionDataDownloadService
             'email' => $this->display($user->email),
             'email_verified_at' => $this->dateTime($user->email_verified_at),
             'email_unverifiable' => $this->display((bool) $user->email_unverifiable),
-            'cell_phone' => $this->display($user->cell_phone),
+            'cell_phone' => $this->display(PhoneNormalizer::format($user->cell_phone)),
             'phone.cell' => $this->display($phones->get('cell')?->formatted),
             'phone.home' => $this->display($phones->get('home')?->formatted),
             'phone.work' => $this->display($phones->get('work')?->formatted),
@@ -604,9 +605,9 @@ class VersionDataDownloadService
             "{$prefix}.name" => $this->display($contact?->name),
             "{$prefix}.relationship" => $this->rawEnum($contact, 'relationship', EmergencyContactRelationship::class),
             "{$prefix}.email" => $this->display($contact?->email),
-            "{$prefix}.cell_phone" => $this->display($contact?->cell_phone),
-            "{$prefix}.home_phone" => $this->display($contact?->home_phone),
-            "{$prefix}.work_phone" => $this->display($contact?->work_phone),
+            "{$prefix}.cell_phone" => $this->display(PhoneNormalizer::format($contact?->cell_phone)),
+            "{$prefix}.home_phone" => $this->display(PhoneNormalizer::format($contact?->home_phone)),
+            "{$prefix}.work_phone" => $this->display(PhoneNormalizer::format($contact?->work_phone)),
             "{$prefix}.best_phone" => $this->rawEnum($contact, 'best_phone', BestPhone::class),
         ];
     }

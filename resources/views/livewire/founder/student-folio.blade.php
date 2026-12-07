@@ -88,7 +88,7 @@
                 </div>
                 <div>
                     <dt class="text-zinc-500">Cell phone</dt>
-                    <dd>{{ $user->cell_phone ?: '—' }}</dd>
+                    <dd>{{ \App\Support\PhoneNormalizer::format($user->cell_phone) ?? '—' }}</dd>
                 </div>
                 <div>
                     <dt class="text-zinc-500">Pronouns</dt>
@@ -349,7 +349,7 @@
                     <flux:text class="mb-1 font-medium">{{ $contact->name }} <span class="font-normal text-zinc-500">({{ $contact->relationship?->label() ?? '—' }})</span></flux:text>
                     <flux:text size="sm" class="break-all">{{ $contact->email ?: '—' }}</flux:text>
                     <flux:text size="sm">
-                        Cell {{ $contact->cell_phone ?: '—' }} &middot; Home {{ $contact->home_phone ?: '—' }} &middot; Work {{ $contact->work_phone ?: '—' }}
+                        Cell {{ \App\Support\PhoneNormalizer::format($contact->cell_phone) ?? '—' }} &middot; Home {{ \App\Support\PhoneNormalizer::format($contact->home_phone) ?? '—' }} &middot; Work {{ \App\Support\PhoneNormalizer::format($contact->work_phone) ?? '—' }}
                     </flux:text>
                 </div>
             @empty

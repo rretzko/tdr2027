@@ -23,7 +23,7 @@
                     @foreach ($extraColumns as $column)
                         <th>{{ $column['label'] }}</th>
                     @endforeach
-                    <th>Total</th>
+                    <th>Score</th>
                 </tr>
             </thead>
             <tbody>
@@ -40,7 +40,7 @@
                         <td>
                             {{ $row['candidate']->emergencyContact->name ?? '—' }}
                             @if ($row['candidate']->emergencyContact?->preferred_phone)
-                                <div class="contact-detail">{{ $row['candidate']->emergencyContact->preferred_phone }}</div>
+                                <div class="contact-detail">{{ \App\Support\PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) }}</div>
                             @endif
                         </td>
                         @foreach ($extraColumns as $column)
