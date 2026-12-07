@@ -87,13 +87,19 @@ class ParticipatingTeachers extends Component
     }
 
     /**
+     * One row per teacher with at least one registrant — Registered or any
+     * later state (CandidateStatus::registrantStates()), not Registered
+     * alone: Registered drains to Accepted/NotAccepted/etc. once results are
+     * released, which used to empty this report (and its CSV, used to build
+     * email groups) right when staff need it after Close.
+     *
      * @param  list<int>|null  $countyIds
      * @return Collection<int, mixed>
      */
     public static function baseRows(Version $version, ?array $countyIds): Collection
     {
         $query = Candidate::where('version_id', $version->id)
-            ->where('status', CandidateStatus::Registered->value)
+            ->whereIn('status', array_map(fn (CandidateStatus $status): string => $status->value, CandidateStatus::registrantStates()))
             ->with(['teacher.user.phones', 'school']);
 
         if ($countyIds !== null) {

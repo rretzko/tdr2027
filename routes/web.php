@@ -16,6 +16,7 @@ use App\Http\Controllers\Reports\CandidateCountsExportController;
 use App\Http\Controllers\Reports\ObligatedTeachersPdfController;
 use App\Http\Controllers\Reports\ParticipatingCandidatesPdfController;
 use App\Http\Controllers\Reports\ParticipatingSchoolsPdfController;
+use App\Http\Controllers\Reports\ParticipatingTeachersCsvController;
 use App\Http\Controllers\Reports\ParticipatingTeachersPdfController;
 use App\Http\Controllers\Reports\ParticipationByCountyExportController;
 use App\Http\Controllers\Reports\PaymentReconciliationExportController;
@@ -348,6 +349,7 @@ Route::middleware(['auth', 'verified', 'onboarding.complete'])->group(function (
         Route::get('/events/versions/{version}/reports/obligated-teachers/export.pdf', ObligatedTeachersPdfController::class)->name('events.versions.reports.obligated-teachers.pdf');
         Route::get('/events/versions/{version}/reports/participating-teachers', ParticipatingTeachers::class)->name('events.versions.reports.participating-teachers');
         Route::get('/events/versions/{version}/reports/participating-teachers/export.pdf', ParticipatingTeachersPdfController::class)->name('events.versions.reports.participating-teachers.pdf');
+        Route::get('/events/versions/{version}/reports/participating-teachers/export.csv', ParticipatingTeachersCsvController::class)->name('events.versions.reports.participating-teachers.csv');
         Route::get('/events/versions/{version}/reports/participating-schools', ParticipatingSchools::class)->name('events.versions.reports.participating-schools');
         Route::get('/events/versions/{version}/reports/participating-schools/export.pdf', ParticipatingSchoolsPdfController::class)->name('events.versions.reports.participating-schools.pdf');
         Route::get('/events/versions/{version}/reports/payment-reconciliation', PaymentReconciliation::class)->name('events.versions.reports.payment-reconciliation');
