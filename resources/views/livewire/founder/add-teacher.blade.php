@@ -29,7 +29,7 @@
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <flux:input wire:model="email" type="email" label="Account email" required />
-                    <flux:input wire:model="cell_phone" label="Cell phone (optional)" placeholder="e.g. 6095551234" />
+                    <flux:input wire:model="cell_phone" label="Cell phone (optional)" type="tel" placeholder="(609) 555-1234" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
                 </div>
             </div>
 

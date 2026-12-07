@@ -41,6 +41,7 @@ use App\Services\Payments\PendingCheckoutConfirmer;
 use App\Services\RecordingReviewService;
 use App\Services\VoicePartChangeService;
 use App\Support\CandidateApplicationData;
+use App\Support\PhoneNormalizer;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -347,8 +348,8 @@ class CandidateDetail extends Component
         $this->editingEmergencyContactId = $ec->id;
         $this->ec_name = $ec->name;
         $this->ec_relationship = (string) $ec->getRawOriginal('relationship');
-        $this->ec_cell_phone = $ec->cell_phone ?? '';
-        $this->ec_home_phone = $ec->home_phone ?? '';
+        $this->ec_cell_phone = PhoneNormalizer::format($ec->cell_phone) ?? '';
+        $this->ec_home_phone = PhoneNormalizer::format($ec->home_phone) ?? '';
         $this->ec_email = $ec->email ?? '';
         $this->resetErrorBag(['ec_name', 'ec_relationship', 'ec_cell_phone', 'ec_home_phone', 'ec_email']);
         $this->modal('add-emergency-contact')->show();

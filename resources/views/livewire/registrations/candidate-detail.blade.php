@@ -587,13 +587,13 @@
 
             <flux:field>
                 <flux:label>Cell Phone{{ (bool) $version->emergency_contact_cell ? '' : ' (optional)' }}</flux:label>
-                <flux:input wire:model="ec_cell_phone" placeholder="(555) 000-0000" />
+                <flux:input wire:model="ec_cell_phone" type="tel" placeholder="(555) 000-0000" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
                 <flux:error name="ec_cell_phone" />
             </flux:field>
 
             <flux:field>
                 <flux:label>Home Phone (optional)</flux:label>
-                <flux:input wire:model="ec_home_phone" placeholder="(555) 000-0000" />
+                <flux:input wire:model="ec_home_phone" type="tel" placeholder="(555) 000-0000" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
                 <flux:error name="ec_home_phone" />
             </flux:field>
 

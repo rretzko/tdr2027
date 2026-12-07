@@ -13,10 +13,12 @@ use App\Models\Pronoun;
 use App\Models\School;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Support\PhoneNormalizer;
 use App\Support\SchoolMatcher;
 use Flux\Flux;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL as UrlFacade;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -129,9 +131,15 @@ class AddTeacher extends Component
             'suffix_name' => ['nullable', 'string', 'max:50'],
             'pronoun_id' => ['required', 'integer', Rule::exists(Pronoun::class, 'id')],
             'email' => ['required', 'string', 'email:rfc,filter', 'max:255', Rule::unique(User::class)],
-            'cell_phone' => ['nullable', 'string', 'min:10', 'max:20', Rule::unique('users', 'cell_phone')],
             'school_email' => ['nullable', 'string', 'email:rfc,filter', 'max:255'],
         ]);
+
+        // Digits, not the masked "(201) 755-4083" text, so unique/min:10
+        // compare against what users.cell_phone actually stores.
+        Validator::make(
+            ['cell_phone' => PhoneNormalizer::normalize($this->cell_phone)],
+            ['cell_phone' => ['nullable', 'string', 'min:10', 'max:20', Rule::unique('users', 'cell_phone')]],
+        )->validate();
 
         if ($this->selectedSchoolId === null) {
             $this->addError('selectedSchoolId', 'Select or create a school for this teacher.');
