@@ -16,13 +16,13 @@
                         <flux:text class="font-medium">{{ $ec->name }}</flux:text>
                         <flux:text size="sm" class="text-zinc-500">{{ $ec->relationship?->label() }}</flux:text>
                         @if ($ec->cell_phone)
-                            <flux:text size="sm" class="text-zinc-500">Cell: {{ $ec->cell_phone }}</flux:text>
+                            <flux:text size="sm" class="text-zinc-500">Cell: {{ \App\Support\PhoneNormalizer::format($ec->cell_phone) }}</flux:text>
                         @endif
                         @if ($ec->work_phone)
-                            <flux:text size="sm" class="text-zinc-500">Work: {{ $ec->work_phone }}</flux:text>
+                            <flux:text size="sm" class="text-zinc-500">Work: {{ \App\Support\PhoneNormalizer::format($ec->work_phone) }}</flux:text>
                         @endif
                         @if ($ec->home_phone)
-                            <flux:text size="sm" class="text-zinc-500">Home: {{ $ec->home_phone }}</flux:text>
+                            <flux:text size="sm" class="text-zinc-500">Home: {{ \App\Support\PhoneNormalizer::format($ec->home_phone) }}</flux:text>
                         @endif
                         @if ($ec->email)
                             <flux:text size="sm" class="text-zinc-500">{{ $ec->email }}</flux:text>

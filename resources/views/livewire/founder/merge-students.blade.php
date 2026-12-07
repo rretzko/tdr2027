@@ -185,7 +185,7 @@
                         </div>
                     </div>
                     @if ($pair['shared_phone'] !== null)
-                        <flux:text size="sm" class="mt-2 text-zinc-500">Same cell: {{ $pair['shared_phone'] }}</flux:text>
+                        <flux:text size="sm" class="mt-2 text-zinc-500">Same cell: {{ \App\Support\PhoneNormalizer::format($pair['shared_phone']) }}</flux:text>
                     @endif
                     @if ($pair['winner_birthday'] !== $pair['loser_birthday'])
                         <flux:text size="sm" class="mt-2 text-amber-600 dark:text-amber-400">
@@ -220,7 +220,7 @@
                                     <flux:text size="sm" class="text-zinc-500">/ {{ $pair['loser_name'] }}</flux:text>
                                 @endif
                                 @if ($pair['shared_phone'] !== null)
-                                    <flux:text size="sm" class="font-normal text-zinc-500">Same cell: {{ $pair['shared_phone'] }}</flux:text>
+                                    <flux:text size="sm" class="font-normal text-zinc-500">Same cell: {{ \App\Support\PhoneNormalizer::format($pair['shared_phone']) }}</flux:text>
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell>
@@ -318,7 +318,7 @@
             @if ($this->discardedPhones !== [])
                 <flux:callout variant="warning" icon="exclamation-triangle">
                     <flux:callout.text>
-                        The winner already has a different number, so these loser phone numbers will be deleted: {{ implode(', ', $this->discardedPhones) }}.
+                        The winner already has a different number, so these loser phone numbers will be deleted: {{ implode(', ', array_map(fn (string $phone): string => \App\Support\PhoneNormalizer::format($phone) ?? $phone, $this->discardedPhones)) }}.
                     </flux:callout.text>
                 </flux:callout>
             @endif

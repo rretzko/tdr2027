@@ -159,10 +159,10 @@
                                 <div class="font-medium">{{ $ec->name }}</div>
                                 <div class="text-zinc-500">{{ $ec->getRawOriginal('relationship') }}</div>
                                 @if ($ec->cell_phone)
-                                    <div class="text-zinc-500">Cell: {{ $ec->cell_phone }}</div>
+                                    <div class="text-zinc-500">Cell: {{ \App\Support\PhoneNormalizer::format($ec->cell_phone) }}</div>
                                 @endif
                                 @if ($ec->home_phone)
-                                    <div class="text-zinc-500">Home: {{ $ec->home_phone }}</div>
+                                    <div class="text-zinc-500">Home: {{ \App\Support\PhoneNormalizer::format($ec->home_phone) }}</div>
                                 @endif
                                 @if ($ec->email)
                                     <div class="text-zinc-500">{{ $ec->email }}</div>

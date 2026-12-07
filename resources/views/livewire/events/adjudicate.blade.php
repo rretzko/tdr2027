@@ -38,7 +38,7 @@
                     @endif
                     <span class="text-zinc-500">{{ $bioJudge->user->email }}</span>
                     @if ($bioJudge->user->cell_phone)
-                        <span class="text-zinc-500">{{ $bioJudge->user->cell_phone }}</span>
+                        <span class="text-zinc-500">{{ \App\Support\PhoneNormalizer::format($bioJudge->user->cell_phone) }}</span>
                     @endif
                 </div>
             @endforeach

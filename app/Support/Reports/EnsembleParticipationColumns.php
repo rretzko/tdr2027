@@ -52,7 +52,7 @@ final class EnsembleParticipationColumns
             ],
             'teacher_cell' => [
                 'label' => 'Teacher Cell',
-                'value' => fn (Candidate $candidate): string => (string) $candidate->teacher->user->cell_phone,
+                'value' => fn (Candidate $candidate): string => TeacherDisplay::cellPhoneFormatted($candidate->teacher) ?? '',
             ],
             'emergency_contact_email' => [
                 'label' => 'Emergency Email',
