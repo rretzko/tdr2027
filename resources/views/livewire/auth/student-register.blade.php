@@ -44,7 +44,7 @@
             description="If you don't have an email address, we'll set one up for you."
         />
 
-        <flux:input wire:model="cell_phone" label="Cell phone (optional)" type="tel" autocomplete="tel" />
+        <flux:input wire:model="cell_phone" label="Cell phone (optional)" type="tel" autocomplete="tel" mask:dynamic="$input.replace(/\D/g, '').length > 10 ? '(999) 999-9999 x9999' : '(999) 999-9999'" />
 
         <flux:input
             wire:model.live.debounce.500ms="password"

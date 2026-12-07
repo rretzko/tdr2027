@@ -6,6 +6,7 @@ namespace App\Actions\Fortify;
 
 use App\Models\Pronoun;
 use App\Models\User;
+use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,10 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
+        // The cell input is masked "(201) 755-4083"; unique/min:10 must
+        // compare the digits-only value actually stored in users.cell_phone.
+        $input['cell_phone'] = PhoneNormalizer::normalize($input['cell_phone'] ?? null) ?? '';
+
         Validator::make($input, [
             'honorific' => ['nullable', 'string', 'max:50'],
             'first_name' => ['required', 'string', 'max:255'],

@@ -30,6 +30,7 @@ use App\Models\VoicePart;
 use App\Services\AbandonedStudentCleanupService;
 use App\Services\UnjoinedSignupFinder;
 use App\Support\ClassOfCalculator;
+use App\Support\PhoneNormalizer;
 use App\Support\SchoolMatcher;
 use App\Support\StudentMatcher;
 use Flux\Flux;
@@ -1006,7 +1007,7 @@ class Index extends Component
         $this->edit_last_name = $user->last_name ?? '';
         $this->edit_suffix_name = $user->suffix_name ?? '';
         $this->edit_email = $user->email ?? '';
-        $this->edit_cell_phone = $user->cell_phone ?? '';
+        $this->edit_cell_phone = PhoneNormalizer::format($user->cell_phone) ?? '';
         $this->edit_pronoun_id = $user->pronoun_id !== null ? (string) $user->pronoun_id : '';
 
         $this->edit_birthday = (string) $student->getRawOriginal('birthday');
@@ -1032,9 +1033,9 @@ class Index extends Component
                 'name' => $contact->name,
                 'relationship' => (string) $contact->getRawOriginal('relationship'),
                 'email' => $contact->email,
-                'cell_phone' => $contact->cell_phone,
-                'home_phone' => $contact->home_phone ?? '',
-                'work_phone' => $contact->work_phone ?? '',
+                'cell_phone' => PhoneNormalizer::format($contact->cell_phone) ?? '',
+                'home_phone' => PhoneNormalizer::format($contact->home_phone) ?? '',
+                'work_phone' => PhoneNormalizer::format($contact->work_phone) ?? '',
             ])
             ->all();
 
