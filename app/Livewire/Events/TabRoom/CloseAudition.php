@@ -222,11 +222,10 @@ class CloseAudition extends Component
      * Distinct teacher emails for Candidates in this Version who have an
      * actual audition outcome (accepted/not_accepted/no_show/incomplete) —
      * not Registered (no decision yet) and not eligible/pending/withdrew
-     * (never participated). ParticipatingTeachers::baseRows() (the
-     * Registration Manager Reporting Module's own "participating teachers"
-     * query) filters to status=Registered specifically, which is empty by
-     * the time a Version reaches Close — a different, wider status set is
-     * needed here.
+     * (never participated). Narrower than ParticipatingTeachers::baseRows()
+     * (CandidateStatus::registrantStates(), which also counts Registered and
+     * Declined) — only teachers with an actual result are told results are
+     * available.
      *
      * @return Collection<int, string>
      */

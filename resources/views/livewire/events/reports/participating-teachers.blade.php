@@ -14,9 +14,14 @@
             <flux:text size="sm" class="text-zinc-500">{{ $version->name }} — teachers with registered candidates</flux:text>
         </div>
 
-        <flux:button size="sm" variant="outline" icon="arrow-down-tray" :href="route('events.versions.reports.participating-teachers.pdf', $version)" target="_blank">
-            Export PDF
-        </flux:button>
+        <div class="flex gap-2">
+            <flux:button size="sm" variant="outline" icon="arrow-down-tray" :href="route('events.versions.reports.participating-teachers.pdf', $version)" target="_blank">
+                Export PDF
+            </flux:button>
+            <flux:button size="sm" variant="outline" icon="arrow-down-tray" :href="route('events.versions.reports.participating-teachers.csv', ['version' => $version, 'search' => $search])">
+                Export CSV
+            </flux:button>
+        </div>
     </div>
 
     <div class="mb-4">

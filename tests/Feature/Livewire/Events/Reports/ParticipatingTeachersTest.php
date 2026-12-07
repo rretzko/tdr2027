@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\CandidateStatus;
 use App\Livewire\Events\Reports\ParticipatingTeachers;
 use App\Models\Candidate;
 use App\Models\CoRegistrationManagerCounty;
@@ -173,4 +174,72 @@ test('filterAndSort finds a teacher by first and last name even with a middle na
     }
 
     expect(ParticipatingTeachers::filterAndSort($rows, 'Ann Penns', 'teacher', 'asc'))->toHaveCount(0);
+});
+
+test('lists a teacher whose candidates already have results, but not one whose candidates withdrew', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    $school = School::factory()->create();
+    $resultsTeacher = Teacher::factory()->create();
+    $withdrawnTeacher = Teacher::factory()->create();
+
+    Candidate::factory()->create(['version_id' => $version->id, 'school_id' => $school->id, 'teacher_id' => $resultsTeacher->id, 'status' => CandidateStatus::Accepted->value]);
+    Candidate::factory()->create(['version_id' => $version->id, 'school_id' => $school->id, 'teacher_id' => $resultsTeacher->id, 'status' => CandidateStatus::NotAccepted->value]);
+    Candidate::factory()->create(['version_id' => $version->id, 'school_id' => $school->id, 'teacher_id' => $withdrawnTeacher->id, 'status' => CandidateStatus::Withdrew->value]);
+
+    $rows = ParticipatingTeachers::baseRows($version, null);
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()['teacher']->id)->toBe($resultsTeacher->id)
+        ->and($rows->first()['count'])->toBe(2);
+});
+
+test('CSV export streams name, email, phone and school columns for each teacher', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    $teacher = makeParticipatingTeacher($version, registeredCount: 2);
+    $user = $teacher->user;
+
+    $response = get(route('events.versions.reports.participating-teachers.csv', $version))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/csv; charset=utf-8')
+        ->assertDownload("participating-teachers-{$version->id}.csv");
+
+    $lines = array_map(str_getcsv(...), preg_split('/\R/', trim($response->streamedContent())));
+
+    expect($lines[0])->toBe(['First Name', 'Last Name', 'Email', 'Cell Phone', 'Work Phone', 'School', 'Registered'])
+        ->and($lines)->toHaveCount(2)
+        ->and($lines[1][0])->toBe($user->first_name)
+        ->and($lines[1][1])->toBe($user->last_name)
+        ->and($lines[1][2])->toBe($user->email)
+        ->and($lines[1][6])->toBe('2');
+});
+
+test('CSV export honors the search filter', function () {
+    $founder = makeFounder();
+    actingAs($founder);
+    $version = Version::factory()->create();
+    $school = School::factory()->create(['name' => 'Riverside High School']);
+    $teacher = Teacher::factory()->create();
+    Candidate::factory()->registered()->create(['version_id' => $version->id, 'school_id' => $school->id, 'teacher_id' => $teacher->id]);
+    makeParticipatingTeacher($version);
+
+    $content = get(route('events.versions.reports.participating-teachers.csv', ['version' => $version, 'search' => 'riverside']))
+        ->assertOk()
+        ->streamedContent();
+
+    expect(preg_split('/\R/', trim($content)))->toHaveCount(2)
+        ->and($content)->toContain($teacher->user->email);
+});
+
+test('CSV export aborts with 403 for a user with no relevant role', function () {
+    $user = User::factory()->create();
+    $version = Version::factory()->create();
+
+    actingAs($user);
+
+    get(route('events.versions.reports.participating-teachers.csv', $version))
+        ->assertForbidden();
 });
