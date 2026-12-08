@@ -30,7 +30,12 @@ class EnsembleParticipationExportController extends Controller
         $extraColumns = EnsembleParticipationColumns::for($version);
 
         if ($format === 'csv') {
-            $headers = ['Candidate #', 'Student', 'Grade', 'Voice Part', 'School', 'Teacher', 'Teacher Email', 'Emergency Contact', 'Emergency Phone', ...array_column($extraColumns, 'label'), 'Score'];
+            $teacherCell = (bool) $version->teacher_cell;
+            $headers = [
+                'Candidate #', 'Student', 'Student Email', 'Student Cell', 'Grade', 'Voice Part', 'Score', 'School',
+                'Teacher', 'Teacher Email', ...($teacherCell ? ['Teacher Cell'] : []),
+                'Emergency Contact', 'Emergency Phone', ...array_column($extraColumns, 'label'),
+            ];
 
             return CsvExport::stream(
                 "ensemble-participation-{$ensemble->id}.csv",
@@ -38,15 +43,18 @@ class EnsembleParticipationExportController extends Controller
                 $rows->map(fn (array $row): array => [
                     $row['candidate']->id,
                     $row['candidate']->student->user->sort_name,
+                    $row['candidate']->student->user->email,
+                    PhoneNormalizer::format($row['candidate']->student->user->cell_phone) ?? '',
                     $row['candidate']->student->grade ?? '',
                     $row['candidate']->voicePart->abbr,
+                    $row['total'],
                     $row['candidate']->school->name ?? '',
                     $row['candidate']->teacher->user->name,
                     $row['candidate']->teacher->user->email,
+                    ...($teacherCell ? [EnsembleParticipationColumns::teacherCell($version, $row['candidate']) ?? ''] : []),
                     $row['candidate']->emergencyContact->name ?? '',
                     PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) ?? '',
                     ...array_map(fn (array $column): string => $column['value']($row['candidate']), $extraColumns),
-                    $row['total'],
                 ]),
             );
         }
