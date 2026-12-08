@@ -17,25 +17,35 @@
                     <th>Student</th>
                     <th>Grade</th>
                     <th>Voice Part</th>
+                    <th>Score</th>
                     <th>School</th>
                     <th>Teacher</th>
                     <th>Emergency Contact</th>
                     @foreach ($extraColumns as $column)
                         <th>{{ $column['label'] }}</th>
                     @endforeach
-                    <th>Score</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($rows as $row)
                     <tr>
-                        <td>{{ $row['candidate']->student->user->sort_name }}</td>
+                        <td>
+                            {{ $row['candidate']->student->user->sort_name }}
+                            <div class="contact-detail">{{ $row['candidate']->student->user->email }}</div>
+                            @if ($studentCell = \App\Support\PhoneNormalizer::format($row['candidate']->student->user->cell_phone))
+                                <div class="contact-detail">{{ $studentCell }}</div>
+                            @endif
+                        </td>
                         <td>{{ $row['candidate']->student->grade ?? '—' }}</td>
                         <td>{{ $row['candidate']->voicePart?->abbr ?? '—' }}</td>
+                        <td>{{ $row['total'] }}</td>
                         <td>{{ $row['candidate']->school->name ?? '—' }}</td>
                         <td>
                             {{ $row['candidate']->teacher->user->name }}
                             <div class="contact-detail">{{ $row['candidate']->teacher->user->email }}</div>
+                            @if ($teacherCell = \App\Support\Reports\EnsembleParticipationColumns::teacherCell($version, $row['candidate']))
+                                <div class="contact-detail">{{ $teacherCell }}</div>
+                            @endif
                         </td>
                         <td>
                             {{ $row['candidate']->emergencyContact->name ?? '—' }}
@@ -46,7 +56,6 @@
                         @foreach ($extraColumns as $column)
                             <td>{{ $column['value']($row['candidate']) ?: '—' }}</td>
                         @endforeach
-                        <td>{{ $row['total'] }}</td>
                     </tr>
                 @endforeach
             </tbody>

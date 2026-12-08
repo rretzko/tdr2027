@@ -138,3 +138,42 @@ test('formats the emergency contact phone and teacher cell as phone numbers on t
         ->toContain('(609) 555-1234')
         ->and(str_contains($csv, '2017554083'))->toBeFalse();
 });
+
+test('shows student email/cell under the name, teacher cell under the teacher only when collected, and Score after Voice Part', function () {
+    $manager = User::factory()->create();
+    actingAs($manager);
+    $event = Event::factory()->create();
+    $version = Version::factory()->create(['event_id' => $event->id, 'status' => 'active', 'teacher_cell' => false]);
+    grantVersionRole($manager, $version, 'Tab Room Manager');
+
+    $ensemble = Ensemble::factory()->create(['event_id' => $event->id]);
+    $voicePart = VoicePart::factory()->create();
+    $candidate = Candidate::factory()->create(['version_id' => $version->id, 'voice_part_id' => $voicePart->id, 'status' => CandidateStatus::Accepted, 'accepted_ensemble_id' => $ensemble->id]);
+    $candidate->student->user->update(['email' => 'singer@example.com', 'cell_phone' => '7325550199']);
+    $candidate->teacher->user->update(['cell_phone' => '6095551234']);
+
+    Livewire::actingAs($manager)
+        ->test(EnsembleParticipation::class, ['version' => $version])
+        ->set('ensembleId', $ensemble->id)
+        ->assertSee('singer@example.com')
+        ->assertSee('(732) 555-0199')
+        ->assertDontSee('(609) 555-1234')
+        ->assertDontSee('Teacher Cell')
+        ->assertSeeInOrder(['Voice Part', 'Score', 'School', 'Teacher']);
+
+    $csvRoute = route('events.versions.tab-room.reports.ensemble-participation.export', ['version' => $version, 'format' => 'csv', 'ensemble_id' => $ensemble->id]);
+    $header = str_getcsv((string) strtok(get($csvRoute)->assertOk()->streamedContent(), "\n"));
+    expect(array_slice($header, 1, 7))->toBe(['Student', 'Student Email', 'Student Cell', 'Grade', 'Voice Part', 'Score', 'School'])
+        ->and(in_array('Teacher Cell', $header, true))->toBeFalse();
+
+    $version->update(['teacher_cell' => true]);
+
+    Livewire::actingAs($manager)
+        ->test(EnsembleParticipation::class, ['version' => $version->fresh()])
+        ->set('ensembleId', $ensemble->id)
+        ->assertSee('(609) 555-1234')
+        ->assertDontSee('Teacher Cell');
+
+    expect(get($csvRoute)->assertOk()->streamedContent())->toContain('"Teacher Email","Teacher Cell"')
+        ->toContain('(609) 555-1234');
+});
