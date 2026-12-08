@@ -561,6 +561,7 @@ user, so "by" in history means "account used".
 | Voice part not offered for the student's grade | `candidates:voice-part-mismatches` | Dry run, then repair |
 | "err" in Tab Room reports, or results missing | Candidate status counts: still Registered means undecided | Reopen, Finalize cut-offs, Close again |
 | Ensemble CSVs missing after Close | Reports → Downloads | Regenerate |
+| Teacher cell missing on the Ensemble Participation report (page, PDF or CSV) | Version settings → Other → **Teacher Cell** checkbox; the teacher's account cell phone | Tick the checkbox, or have the teacher add a cell. When on, it shows under the teacher's email (CSV: Teacher Cell column) |
 | Analytics snapshot missing | Version closed before the feature existed | `analytics:snapshot <version>` |
 | Pitch files missing | S3 versioning | Restore by removing the delete marker |
 | Staging page errors that local doesn't | `migrate:status --pending` on staging | Run the migrations |
