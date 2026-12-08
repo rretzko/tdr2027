@@ -53,13 +53,14 @@
                         <flux:badge size="sm">{{ $row['candidate']->voicePart?->abbr ?? '—' }}</flux:badge>
                     </div>
                     <div class="mt-2 space-y-1 text-sm text-zinc-500">
+                        <div>{{ $row['candidate']->student->user->email }}{{ ($studentCell = \App\Support\PhoneNormalizer::format($row['candidate']->student->user->cell_phone)) ? ' · '.$studentCell : '' }}</div>
+                        <div>Score: {{ $row['total'] }}</div>
                         <div>{{ $row['candidate']->school->name ?? '—' }} — Grade {{ $row['candidate']->student->grade ?? '—' }}</div>
-                        <div>{{ $row['candidate']->teacher->user->name }} ({{ $row['candidate']->teacher->user->email }})</div>
+                        <div>{{ $row['candidate']->teacher->user->name }} ({{ $row['candidate']->teacher->user->email }}{{ ($teacherCell = \App\Support\Reports\EnsembleParticipationColumns::teacherCell($version, $row['candidate'])) ? ', '.$teacherCell : '' }})</div>
                         <div>Emergency: {{ $row['candidate']->emergencyContact->name ?? '—' }} {{ \App\Support\PhoneNormalizer::format($row['candidate']->emergencyContact?->preferred_phone) }}</div>
                         @foreach ($extraColumns as $column)
                             <div>{{ $column['label'] }}: {{ $column['value']($row['candidate']) ?: '—' }}</div>
                         @endforeach
-                        <div>Score: {{ $row['total'] }}</div>
                     </div>
                 </flux:card>
             @endforeach
@@ -71,25 +72,35 @@
                     <flux:table.column>Student</flux:table.column>
                     <flux:table.column align="center">Grade</flux:table.column>
                     <flux:table.column align="center">Voice Part</flux:table.column>
+                    <flux:table.column align="center">Score</flux:table.column>
                     <flux:table.column>School</flux:table.column>
                     <flux:table.column>Teacher</flux:table.column>
                     <flux:table.column>Emergency Contact</flux:table.column>
                     @foreach ($extraColumns as $column)
                         <flux:table.column>{{ $column['label'] }}</flux:table.column>
                     @endforeach
-                    <flux:table.column align="center">Score</flux:table.column>
                 </flux:table.columns>
 
                 <flux:table.rows>
                     @foreach ($rows as $row)
                         <flux:table.row :key="$row['candidate']->id">
-                            <flux:table.cell class="font-medium">{{ $row['candidate']->student->user->sort_name }}</flux:table.cell>
+                            <flux:table.cell>
+                                <span class="font-medium">{{ $row['candidate']->student->user->sort_name }}</span>
+                                <flux:text size="sm" class="text-zinc-500 block">{{ $row['candidate']->student->user->email }}</flux:text>
+                                @if ($studentCell = \App\Support\PhoneNormalizer::format($row['candidate']->student->user->cell_phone))
+                                    <flux:text size="sm" class="text-zinc-500 block">{{ $studentCell }}</flux:text>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell align="center">{{ $row['candidate']->student->grade ?? '—' }}</flux:table.cell>
                             <flux:table.cell align="center">{{ $row['candidate']->voicePart?->abbr ?? '—' }}</flux:table.cell>
+                            <flux:table.cell align="center" class="tabular-nums">{{ $row['total'] }}</flux:table.cell>
                             <flux:table.cell>{{ $row['candidate']->school->name ?? '—' }}</flux:table.cell>
                             <flux:table.cell>
                                 {{ $row['candidate']->teacher->user->name }}
                                 <flux:text size="sm" class="text-zinc-500 block">{{ $row['candidate']->teacher->user->email }}</flux:text>
+                                @if ($teacherCell = \App\Support\Reports\EnsembleParticipationColumns::teacherCell($version, $row['candidate']))
+                                    <flux:text size="sm" class="text-zinc-500 block">{{ $teacherCell }}</flux:text>
+                                @endif
                             </flux:table.cell>
                             <flux:table.cell>
                                 {{ $row['candidate']->emergencyContact->name ?? '—' }}
@@ -100,7 +111,6 @@
                             @foreach ($extraColumns as $column)
                                 <flux:table.cell>{{ $column['value']($row['candidate']) ?: '—' }}</flux:table.cell>
                             @endforeach
-                            <flux:table.cell align="center" class="tabular-nums">{{ $row['total'] }}</flux:table.cell>
                         </flux:table.row>
                     @endforeach
                 </flux:table.rows>
