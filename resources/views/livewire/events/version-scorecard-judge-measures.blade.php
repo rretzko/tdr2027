@@ -3,6 +3,17 @@
     $signed = fn (?float $value): string => $value === null ? '—' : ($value > 0 ? '+' : '').number_format($value, 2);
     $percent = fn (?int $value): string => $value === null ? '—' : $value.'%';
     $r = fn (?float $value): string => $value === null ? '—' : number_format($value, 2);
+    $duration = function (?array $time): string {
+        if ($time === null || $time['sittings'] === 0) {
+            return '—';
+        }
+        $minutes = intdiv($time['seconds'] + 30, 60);
+
+        return $minutes === 0 ? '<1m' : ($minutes >= 60 ? intdiv($minutes, 60).'h '.($minutes % 60).'m' : $minutes.'m');
+    };
+    $sittings = fn (?array $time): string => $time === null || $time['sittings'] === 0
+        ? ''
+        : $time['sittings'].' '.\Illuminate\Support\Str::plural('sitting', $time['sittings']).($time['tracked'] ? '' : ' · saves only');
 @endphp
 
 <div class="mt-10">
@@ -13,6 +24,7 @@
         <strong>Top two</strong> is the share of factor scores on the judge's two most-used values, and <strong>Same on every factor</strong> the share of sheets with one score throughout.
         <strong>Drift</strong> is the change in lean from the first third of the judge's roster to the last, in the order they scored it.
         <strong>Revised later</strong> counts sheets edited more than 10 minutes after the first save; <strong>Reopened</strong> and <strong>Replays</strong> count candidates opened and recordings played again after saving. Scores before each edit aren't kept, so how far they moved isn't known.
+        <strong>Time on task</strong> adds up the time between a judge's consecutive actions (opening a candidate, playing a recording, saving scores), leaving out breaks over {{ intdiv(\App\Services\AdjudicationProgressService::SITTING_BREAK_SECONDS, 60) }} minutes; time away with a recording still playing can't be told apart. "Saves only" marks judges with no tracked page activity, whose time misses each sitting's first candidate.
     </flux:text>
 
     <div class="space-y-6">
@@ -57,6 +69,7 @@
                             </div>
                             <flux:text size="sm" class="tabular-nums">Lean {{ $signed($judge['calibration']['lean']) }} · drift {{ $signed($judge['drift']['change']) }} · {{ $judge['sheets'] }} sheets</flux:text>
                             <flux:text size="sm" class="tabular-nums">Used {{ $judge['scaleUse']['valuesUsed'] }} of {{ $judge['scaleUse']['valuesPossible'] }} values · top two {{ $percent($judge['scaleUse']['topTwoShare']) }} · same on every factor {{ $percent($judge['scaleUse']['sameEveryFactor']) }}</flux:text>
+                            <flux:text size="sm" class="tabular-nums">Time on task {{ $duration($judge['time'] ?? null) }}@if ($sittings($judge['time'] ?? null) !== '') <span class="text-zinc-500 dark:text-zinc-400">({{ $sittings($judge['time'] ?? null) }})</span>@endif</flux:text>
                             <flux:text size="sm" class="tabular-nums text-zinc-500 dark:text-zinc-400">Revised later {{ $judge['review']['revised'] }} · reopened {{ $judge['review']['reopened'] }} · replays {{ $judge['review']['replays'] }}</flux:text>
                         </div>
                     @endforeach
@@ -67,6 +80,7 @@
                     <flux:table.columns>
                         <flux:table.column>Judge</flux:table.column>
                         <flux:table.column align="end">Sheets</flux:table.column>
+                        <flux:table.column align="end">Time on task</flux:table.column>
                         <flux:table.column align="end">Lean</flux:table.column>
                         <flux:table.column align="end">Drift</flux:table.column>
                         <flux:table.column align="end">Values used</flux:table.column>
@@ -84,6 +98,12 @@
                                     <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $judge['type'] }}</span>
                                 </flux:table.cell>
                                 <flux:table.cell align="end" class="tabular-nums">{{ $judge['sheets'] }}</flux:table.cell>
+                                <flux:table.cell align="end" class="tabular-nums">
+                                    {{ $duration($judge['time'] ?? null) }}
+                                    @if ($sittings($judge['time'] ?? null) !== '')
+                                        <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $sittings($judge['time'] ?? null) }}</span>
+                                    @endif
+                                </flux:table.cell>
                                 <flux:table.cell align="end" class="tabular-nums">{{ $signed($judge['calibration']['lean']) }}</flux:table.cell>
                                 <flux:table.cell align="end" class="tabular-nums">{{ $signed($judge['drift']['change']) }}</flux:table.cell>
                                 <flux:table.cell align="end" class="tabular-nums">{{ $judge['scaleUse']['valuesUsed'] }} / {{ $judge['scaleUse']['valuesPossible'] }}</flux:table.cell>
