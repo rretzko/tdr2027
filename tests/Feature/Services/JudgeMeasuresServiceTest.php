@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Enums\AdjudicationEventType;
 use App\Enums\JudgeType;
+use App\Models\AdjudicationEvent;
 use App\Models\Candidate;
 use App\Models\Event;
 use App\Models\RoomJudge;
@@ -14,6 +16,7 @@ use App\Models\VersionRoom;
 use App\Models\VoicePart;
 use App\Services\AdjudicationService;
 use App\Services\JudgeMeasuresService;
+use App\Services\VersionAnalyticsSnapshotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -105,6 +108,65 @@ test('drift needs enough compared sheets before it reports anything', function (
     $judges = collect(app(JudgeMeasuresService::class)->forVersion($version)[0]['judges'] ?? [])->keyBy('id');
 
     expect($judges->get($a->id)['drift'] ?? null)->toBe(['sheets' => 12, 'firstThird' => null, 'lastThird' => null, 'change' => null]);
+});
+
+test('time on task sums the gaps between activity and leaves out breaks between sittings', function () {
+    ['version' => $version, 'a' => $a, 'b' => $b, 'candidates' => $candidates] = judgeMeasuresScenario();
+
+    // Judge A: six candidates a minute apart, an hour's break, six more a minute apart.
+    $base = now()->subDay()->startOfMinute();
+    foreach ($candidates as $index => $candidate) {
+        $at = $base->copy()->addSeconds($index * 60 + ($index >= 6 ? 3600 : 0));
+        Score::where('judge_id', $a->id)->where('candidate_id', $candidate->id)->update(['created_at' => $at, 'updated_at' => $at]);
+    }
+
+    // Opened the first candidate two minutes before saving it.
+    AdjudicationEvent::forceCreate([
+        'version_id' => $version->id,
+        'room_judge_id' => $a->id,
+        'candidate_id' => $candidates[0]->id,
+        'event' => AdjudicationEventType::CandidateOpened,
+        'created_at' => $base->copy()->subMinutes(2),
+    ]);
+
+    $judges = collect(app(JudgeMeasuresService::class)->forVersion($version)[0]['judges'] ?? [])->keyBy('id');
+
+    expect($judges->get($a->id)['time'] ?? null)->toBe(['seconds' => 120 + 300 + 300, 'sittings' => 2, 'tracked' => true])
+        ->and($judges->get($b->id)['time']['sittings'] ?? null)->toBe(1)
+        ->and($judges->get($b->id)['time']['tracked'] ?? null)->toBeFalse();
+
+    $html = view('livewire.events.version-scorecard-judge-measures', ['measures' => app(JudgeMeasuresService::class)->forVersion($version)])->render();
+
+    expect($html)->toContain('Time on task')
+        ->toContain('12m')
+        ->toContain('2 sittings')
+        ->toContain('1 sitting · saves only');
+});
+
+test('the analytics report PDF shows time on task, and older snapshots without it still render', function () {
+    ['version' => $version] = judgeMeasuresScenario();
+    $snapshot = app(VersionAnalyticsSnapshotService::class)->capture($version);
+
+    $render = fn (array $adjudication): string => view('pdf.analytics-report', [
+        'version' => $version,
+        'snapshot' => $snapshot,
+        'registration' => $snapshot->registration,
+        'adjudication' => $adjudication,
+        'selection' => $snapshot->selection,
+        'analysis' => $snapshot->selection['analysis'] ?? null,
+        'charts' => ['registrationTiming' => null, 'dailySaves' => null, 'ranges' => null, 'pies' => []],
+    ])->render();
+
+    expect($render($snapshot->adjudication))->toContain('Time on task')->toContain('saves only');
+
+    $older = $snapshot->adjudication;
+    foreach ($older['judgeMeasures'] as $r => $room) {
+        foreach ($room['judges'] as $j => $judge) {
+            unset($older['judgeMeasures'][$r]['judges'][$j]['time']);
+        }
+    }
+
+    expect($render($older))->toContain('Time on task');
 });
 
 test('a Version with no Rooms has no judge measures', function () {
