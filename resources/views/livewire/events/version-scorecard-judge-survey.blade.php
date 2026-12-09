@@ -116,6 +116,11 @@
                             <li class="rounded-md border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm">
                                 <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $comment['checkpoint']->label() }}</span>
                                 {{ $comment['text'] }}
+                                @isset ($comment['judge'])
+                                    <span class="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+                                        — {{ $comment['judge']['name'] }}@if ($comment['judge']['email'] !== '') · <a href="mailto:{{ $comment['judge']['email'] }}" class="underline">{{ $comment['judge']['email'] }}</a>@endif
+                                    </span>
+                                @endisset
                             </li>
                         @endforeach
                     </ul>
