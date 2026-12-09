@@ -365,3 +365,31 @@ test('the Scorecard Adjudication tab shows the check-in summary, and the panel n
         ->and($panel)->not->toContain('Quist')
         ->and($panel)->not->toContain('Zebulon');
 });
+
+test('only the Founder sees the judge name and email on Scorecard comments', function () {
+    $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $version = Version::factory()->create(['event_id' => $event->id, 'status' => EventStatus::Active]);
+    $eventManager = User::factory()->create();
+    app(VersionRoleService::class)->withVersion($version, fn () => $eventManager->assignRole('Event Manager'));
+
+    $judgeUser = User::factory()->create(['first_name' => 'Zebulon', 'last_name' => 'Quist', 'email' => 'zquist@example.test']);
+    makeSurveyResponse($version, ['room_judge_id' => RoomJudge::factory()->create(['version_id' => $version->id, 'user_id' => $judgeUser->id])->id, 'focus' => JudgeFocus::Fresh, 'comment' => 'Audio cut out twice', 'submitted_at' => now()]);
+    makeSurveyResponse($version, ['focus' => JudgeFocus::Steady, 'submitted_at' => now()]);
+    makeSurveyResponse($version, ['focus' => JudgeFocus::Tiring, 'submitted_at' => now()]);
+
+    Livewire::actingAs(makeFounder())
+        ->test(VersionScorecard::class, ['version' => $version])
+        ->set('tab', 'adjudication')
+        ->assertSee('Audio cut out twice')
+        ->assertSee('Zebulon Quist')
+        ->assertSee('zquist@example.test');
+
+    Livewire::actingAs($eventManager)
+        ->test(VersionScorecard::class, ['version' => $version])
+        ->set('tab', 'adjudication')
+        ->assertSee('Audio cut out twice')
+        // The Rooms section lists judges by design, so check the survey data itself.
+        ->assertViewHas('judgeSurvey', fn (array $survey): bool => ! array_key_exists('judge', $survey['comments'][0]));
+
+    expect(app(JudgeSurveySummaryService::class)->forVersion($version)['comments'][0])->not->toHaveKey('judge');
+});
