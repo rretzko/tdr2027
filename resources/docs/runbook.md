@@ -296,6 +296,10 @@ again and strips escaped quotes. What works:
 4. From PowerShell, run the script with Git Bash:
    `& "C:\Program Files\Git\bin\bash.exe" "<full path to script>"`.
 
+JSON columns (such as `version_analytics_snapshots.adjudication`) come back
+from production with a space after each colon (`"time": {`), so allow for it
+when matching JSON text in SQL.
+
 Prefer an existing Founder screen or artisan command over tinker whenever one
 does the job (§14, §15).
 
@@ -563,6 +567,7 @@ user, so "by" in history means "account used".
 | Ensemble CSVs missing after Close | Reports → Downloads | Regenerate |
 | Teacher cell missing on the Ensemble Participation report (page, PDF or CSV) | Version settings → Other → **Teacher Cell** checkbox; the teacher's account cell phone | Tick the checkbox, or have the teacher add a cell. When on, it shows under the teacher's email (CSV: Teacher Cell column) |
 | Analytics snapshot missing | Version closed before the feature existed | `analytics:snapshot <version>` |
+| Analytics report PDF shows "—" under **Time on task** in How the judges scored | The Version's snapshot was captured before 2026-12-09, when time on task was added | `analytics:snapshot <version>`. It replaces the snapshot and keeps its as-of date. v93 was re-run on 2026-12-09 |
 | Pitch files missing | S3 versioning | Restore by removing the delete marker |
 | Staging page errors that local doesn't | `migrate:status --pending` on staging | Run the migrations |
 | "Page expired" in production | CloudWatch logs (§8) | Fix the underlying error |
