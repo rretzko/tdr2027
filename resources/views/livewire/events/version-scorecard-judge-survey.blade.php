@@ -106,26 +106,31 @@
                     </flux:card>
                 @endforeach
             </div>
-
-            @if ($survey['comments'] !== [])
-                <flux:card class="space-y-3">
-                    <flux:heading size="sm">Comments ({{ count($survey['comments']) }})</flux:heading>
-                    <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">In random order. At the last check-in judges were asked for one change that would have made judging better.</flux:text>
-                    <ul class="space-y-2">
-                        @foreach ($survey['comments'] as $comment)
-                            <li class="rounded-md border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm">
-                                <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $comment['checkpoint']->label() }}</span>
-                                {{ $comment['text'] }}
-                                @isset ($comment['judge'])
-                                    <span class="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
-                                        — {{ $comment['judge']['name'] }}@if ($comment['judge']['email'] !== '') · <a href="mailto:{{ $comment['judge']['email'] }}" class="underline">{{ $comment['judge']['email'] }}</a>@endif
-                                    </span>
-                                @endisset
-                            </li>
-                        @endforeach
-                    </ul>
-                </flux:card>
-            @endif
         @endunless
+
+        {{-- Comments carry judge names only in the Founder's view, which also skips the MIN_RESPONDENTS gate. --}}
+        @php $founderView = isset($survey['comments'][0]['judge']); @endphp
+        @if ($survey['comments'] !== [] && ($survey['visible'] || $founderView))
+            <flux:card class="space-y-3">
+                <flux:heading size="sm">Comments ({{ count($survey['comments']) }})</flux:heading>
+                <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">In random order. At the last check-in judges were asked for one change that would have made judging better.</flux:text>
+                @unless ($survey['visible'])
+                    <flux:text size="sm" class="text-amber-700 dark:text-amber-400">Founder only: fewer than {{ \App\Services\JudgeSurveySummaryService::MIN_RESPONDENTS }} judges have answered, so Event Managers don't see these yet.</flux:text>
+                @endunless
+                <ul class="space-y-2">
+                    @foreach ($survey['comments'] as $comment)
+                        <li class="rounded-md border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-sm">
+                            <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $comment['checkpoint']->label() }}</span>
+                            {{ $comment['text'] }}
+                            @isset ($comment['judge'])
+                                <span class="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+                                    — {{ $comment['judge']['name'] }}@if ($comment['judge']['email'] !== '') · <a href="mailto:{{ $comment['judge']['email'] }}" class="underline">{{ $comment['judge']['email'] }}</a>@endif
+                                </span>
+                            @endisset
+                        </li>
+                    @endforeach
+                </ul>
+            </flux:card>
+        @endif
     @endif
 </div>
