@@ -16,6 +16,7 @@ use App\Models\VersionRoom;
 use App\Models\VoicePart;
 use App\Services\AdjudicationService;
 use App\Services\JudgeMeasuresService;
+use App\Services\VersionAnalyticsSnapshotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -140,6 +141,32 @@ test('time on task sums the gaps between activity and leaves out breaks between 
         ->toContain('12m')
         ->toContain('2 sittings')
         ->toContain('1 sitting · saves only');
+});
+
+test('the analytics report PDF shows time on task, and older snapshots without it still render', function () {
+    ['version' => $version] = judgeMeasuresScenario();
+    $snapshot = app(VersionAnalyticsSnapshotService::class)->capture($version);
+
+    $render = fn (array $adjudication): string => view('pdf.analytics-report', [
+        'version' => $version,
+        'snapshot' => $snapshot,
+        'registration' => $snapshot->registration,
+        'adjudication' => $adjudication,
+        'selection' => $snapshot->selection,
+        'analysis' => $snapshot->selection['analysis'] ?? null,
+        'charts' => ['registrationTiming' => null, 'dailySaves' => null, 'ranges' => null, 'pies' => []],
+    ])->render();
+
+    expect($render($snapshot->adjudication))->toContain('Time on task')->toContain('saves only');
+
+    $older = $snapshot->adjudication;
+    foreach ($older['judgeMeasures'] as $r => $room) {
+        foreach ($room['judges'] as $j => $judge) {
+            unset($older['judgeMeasures'][$r]['judges'][$j]['time']);
+        }
+    }
+
+    expect($render($older))->toContain('Time on task');
 });
 
 test('a Version with no Rooms has no judge measures', function () {

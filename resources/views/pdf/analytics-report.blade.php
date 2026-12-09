@@ -31,6 +31,16 @@
     $signed = fn (int|float|null $value, int $decimals = 2): string => $value === null ? '—' : ($value > 0 ? '+' : '').number_format($value, $decimals);
     $label = fn (string $enum, string $value): string => $enum::tryFrom($value)?->label() ?? \Illuminate\Support\Str::headline($value);
     $counts = $registration['counts'];
+    // Time on task arrived after the first snapshots; those have no 'time' key.
+    $timeOnTask = function (?array $time): string {
+        if ($time === null || $time['sittings'] === 0) {
+            return '—';
+        }
+        $minutes = intdiv($time['seconds'] + 30, 60);
+        $length = $minutes === 0 ? '<1m' : ($minutes >= 60 ? intdiv($minutes, 60).'h '.($minutes % 60).'m' : $minutes.'m');
+
+        return $length.' ('.$time['sittings'].($time['tracked'] ? '' : ', saves only').')';
+    };
 @endphp
 
 <h1>Analytics Report</h1>
@@ -191,7 +201,7 @@
         Each judge is compared with their co-judges on the same candidates, full sheets only; this is information for planning, not a verdict on any judge.
         Lean: average total against co-judges, positive when more favorable. Top two: share of scores on the judge's two most-used values.
         Flat: share of sheets with one score throughout. Drift: change in lean from the first third of the roster to the last.
-        Revised: sheets edited 10+ minutes after the first save.
+        Revised: sheets edited 10+ minutes after the first save. Time on task: time between the judge's actions, breaks over 20 minutes left out, with the number of sittings.
     </p>
     @foreach ($adjudication['judgeMeasures'] as $room)
         <div class="avoid-break">
@@ -201,13 +211,14 @@
             </p>
             <table>
                 <thead>
-                    <tr><th>Judge</th><th class="num">Sheets</th><th class="num">Lean</th><th class="num">Drift</th><th class="num">Values used</th><th class="num">Top two</th><th class="num">Flat</th><th class="num">Revised</th></tr>
+                    <tr><th>Judge</th><th class="num">Sheets</th><th class="num">Time on task</th><th class="num">Lean</th><th class="num">Drift</th><th class="num">Values used</th><th class="num">Top two</th><th class="num">Flat</th><th class="num">Revised</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($room['judges'] as $judge)
                         <tr>
                             <td>{{ $judge['name'] }} <span class="muted">({{ $judge['type'] }})</span></td>
                             <td class="num">{{ $judge['sheets'] }}</td>
+                            <td class="num">{{ $timeOnTask($judge['time'] ?? null) }}</td>
                             <td class="num">{{ $signed($judge['calibration']['lean']) }}</td>
                             <td class="num">{{ $signed($judge['drift']['change']) }}</td>
                             <td class="num">{{ $judge['scaleUse']['valuesUsed'] }} / {{ $judge['scaleUse']['valuesPossible'] }}</td>
