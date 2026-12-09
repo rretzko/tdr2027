@@ -34,6 +34,15 @@ use Illuminate\Support\Collection;
  *
  * No score history is kept, so review passes say which sheets were edited
  * later and how many recordings the judge replayed, not how far scores moved.
+ *
+ * Time on task adds up the gaps between a judge's consecutive activity —
+ * score saves and edits, plus Adjudicate-page events (candidate opened,
+ * recording played/paused/ended) — counting only gaps of
+ * AdjudicationProgressService::SITTING_BREAK_SECONDS or less, so breaks
+ * between sittings drop out. Time after a sitting's last activity isn't
+ * seen, and Versions judged before adjudication_events existed
+ * (2026-11-17) only have saves, which misses the time spent on each
+ * sitting's first candidate.
  */
 final class JudgeMeasuresService
 {
@@ -70,6 +79,8 @@ final class JudgeMeasuresService
 
         // judge id => candidate id => ['factors' => factor id => score, 'first' => ts, 'last' => ts]
         $sheets = [];
+        // judge id => list of activity timestamps, for time on task
+        $activity = [];
         foreach (Score::where('version_id', $version->id)->toBase()->get(['judge_id', 'candidate_id', 'score_factor_id', 'score', 'created_at', 'updated_at']) as $row) {
             $judgeId = (int) $row->judge_id;
             $candidateId = (int) $row->candidate_id;
@@ -78,12 +89,28 @@ final class JudgeMeasuresService
             $sheet['first'] = min($sheet['first'], (int) strtotime((string) $row->created_at));
             $sheet['last'] = max($sheet['last'], (int) strtotime((string) $row->updated_at));
             $sheets[$judgeId][$candidateId] = $sheet;
+            $activity[$judgeId][] = (int) strtotime((string) $row->created_at);
+            $activity[$judgeId][] = (int) strtotime((string) $row->updated_at);
         }
 
-        $reopened = $this->reopenedAfterSave($version, $sheets);
+        $events = AdjudicationEvent::where('version_id', $version->id)
+            ->toBase()
+            ->get(['room_judge_id', 'candidate_id', 'event', 'created_at']);
+
+        $tracked = [];
+        foreach ($events as $row) {
+            $activity[(int) $row->room_judge_id][] = (int) strtotime((string) $row->created_at);
+            $tracked[(int) $row->room_judge_id] = true;
+        }
+
+        $reopened = $this->reopenedAfterSave($events, $sheets);
+        $time = [];
+        foreach ($activity as $judgeId => $timestamps) {
+            $time[$judgeId] = $this->timeOnTask($timestamps, isset($tracked[$judgeId]));
+        }
 
         return $rooms
-            ->map(fn (VersionRoom $room): ?array => $this->room($room, $sheets, $reopened, $higherIsBetter))
+            ->map(fn (VersionRoom $room): ?array => $this->room($room, $sheets, $reopened, $time, $higherIsBetter))
             ->filter()
             ->values()
             ->all();
@@ -92,9 +119,10 @@ final class JudgeMeasuresService
     /**
      * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int}>>  $sheets
      * @param  array<int, array{candidates: int, plays: int}>  $reopened
+     * @param  array<int, array{seconds: int, sittings: int, tracked: bool}>  $time
      * @return ?array<string, mixed>
      */
-    private function room(VersionRoom $room, array $sheets, array $reopened, bool $higherIsBetter): ?array
+    private function room(VersionRoom $room, array $sheets, array $reopened, array $time, bool $higherIsBetter): ?array
     {
         $factors = $room->scoreCategories->flatMap(fn (ScoreCategory $category): Collection => $category->scoreFactors);
         $factorIds = $factors->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
@@ -140,7 +168,7 @@ final class JudgeMeasuresService
             'pairs' => $this->pairs($judges, $totals),
             'judges' => $judges
                 ->filter(fn (RoomJudge $judge): bool => isset($totals[$judge->id]))
-                ->map(fn (RoomJudge $judge): array => $this->judge($judge, $totals, $sheets[$judge->id] ?? [], $factors, $candidateIds->all(), $reopened[$judge->id] ?? ['candidates' => 0, 'plays' => 0], $higherIsBetter))
+                ->map(fn (RoomJudge $judge): array => $this->judge($judge, $totals, $sheets[$judge->id] ?? [], $factors, $candidateIds->all(), $reopened[$judge->id] ?? ['candidates' => 0, 'plays' => 0], $time[$judge->id] ?? ['seconds' => 0, 'sittings' => 0, 'tracked' => false], $higherIsBetter))
                 ->values()
                 ->all(),
         ];
@@ -224,9 +252,10 @@ final class JudgeMeasuresService
      * @param  Collection<int, ScoreFactor>  $factors
      * @param  array<int, int>  $candidateIds  candidate id => index
      * @param  array{candidates: int, plays: int}  $reopened
+     * @param  array{seconds: int, sittings: int, tracked: bool}  $time
      * @return array<string, mixed>
      */
-    private function judge(RoomJudge $judge, array $totals, array $judgeSheets, Collection $factors, array $candidateIds, array $reopened, bool $higherIsBetter): array
+    private function judge(RoomJudge $judge, array $totals, array $judgeSheets, Collection $factors, array $candidateIds, array $reopened, array $time, bool $higherIsBetter): array
     {
         // Lean per candidate: this judge's total against the co-judges'
         // average on the same candidate, positive when more favorable.
@@ -267,6 +296,7 @@ final class JudgeMeasuresService
                 'reopened' => $reopened['candidates'],
                 'replays' => $reopened['plays'],
             ],
+            'time' => $time,
         ];
     }
 
@@ -339,19 +369,21 @@ final class JudgeMeasuresService
      * recordings they played again then — the listening side of a review
      * pass. Only tracked from 2026-11-17 (adjudication_events).
      *
+     * @param  Collection<int, \stdClass>  $events  the Version's adjudication_events rows
      * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int}>>  $sheets
      * @return array<int, array{candidates: int, plays: int}>
      */
-    private function reopenedAfterSave(Version $version, array $sheets): array
+    private function reopenedAfterSave(Collection $events, array $sheets): array
     {
-        $rows = AdjudicationEvent::where('version_id', $version->id)
-            ->whereIn('event', [AdjudicationEventType::CandidateOpened->value, AdjudicationEventType::RecordingPlayed->value])
-            ->toBase()
-            ->get(['room_judge_id', 'candidate_id', 'event', 'created_at']);
+        $counted = [AdjudicationEventType::CandidateOpened->value, AdjudicationEventType::RecordingPlayed->value];
 
         $candidates = [];
         $plays = [];
-        foreach ($rows as $row) {
+        foreach ($events as $row) {
+            if (! in_array($row->event, $counted, true)) {
+                continue;
+            }
+
             $judgeId = (int) $row->room_judge_id;
             $candidateId = (int) $row->candidate_id;
             $firstSave = $sheets[$judgeId][$candidateId]['first'] ?? null;
@@ -373,6 +405,37 @@ final class JudgeMeasuresService
         }
 
         return $result;
+    }
+
+    /**
+     * Working time from a judge's activity timestamps: the sum of gaps
+     * between consecutive activity, leaving out gaps long enough to be a
+     * break between sittings.
+     *
+     * @param  list<int>  $timestamps
+     * @return array{seconds: int, sittings: int, tracked: bool}
+     */
+    private function timeOnTask(array $timestamps, bool $tracked): array
+    {
+        $timestamps = array_values(array_unique(array_filter($timestamps, fn (int $at): bool => $at > 0)));
+        sort($timestamps);
+
+        if ($timestamps === []) {
+            return ['seconds' => 0, 'sittings' => 0, 'tracked' => $tracked];
+        }
+
+        $seconds = 0;
+        $sittings = 1;
+        for ($i = 1; $i < count($timestamps); $i++) {
+            $gap = $timestamps[$i] - $timestamps[$i - 1];
+            if ($gap > AdjudicationProgressService::SITTING_BREAK_SECONDS) {
+                $sittings++;
+            } else {
+                $seconds += $gap;
+            }
+        }
+
+        return ['seconds' => $seconds, 'sittings' => $sittings, 'tracked' => $tracked];
     }
 
     private function judgeLabel(RoomJudge $judge): string

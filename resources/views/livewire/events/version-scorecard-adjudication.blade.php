@@ -463,8 +463,9 @@
                 {{-- md+: table --}}
                 <flux:table class="hidden md:table">
                     <flux:table.columns>
-                        <flux:table.column>Judge</flux:table.column>
-                        <flux:table.column>Status</flux:table.column>
+                        {{-- Fixed widths on the text columns keep every Room's columns lined up; long names and emails wrap. --}}
+                        <flux:table.column class="w-64">Judge</flux:table.column>
+                        <flux:table.column class="w-36">Status</flux:table.column>
                         <flux:table.column align="end">Scored</flux:table.column>
                         <flux:table.column class="w-40">Progress</flux:table.column>
                         <flux:table.column align="end">Sittings</flux:table.column>
@@ -474,20 +475,20 @@
                             <flux:table.column align="end">Heard</flux:table.column>
                         @endif
                         <flux:table.column align="end">Halo</flux:table.column>
-                        <flux:table.column>First / last activity</flux:table.column>
+                        <flux:table.column class="w-48">First / last activity</flux:table.column>
                     </flux:table.columns>
                     <flux:table.rows>
                         @foreach ($room['judges'] as $judge)
                             <flux:table.row :key="'judge-'.$judge['judge']->id">
-                                <flux:table.cell class="font-medium">
-                                    {{ $judge['name'] }}<a href="mailto:{{ $judge['email'] }}" class="block text-xs font-normal text-blue-600 dark:text-blue-400 hover:underline select-all">{{ $judge['email'] }}</a><span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $judge['type'] }}</span>
+                                <flux:table.cell class="font-medium whitespace-normal">
+                                    {{ $judge['name'] }}<a href="mailto:{{ $judge['email'] }}" class="block text-xs font-normal text-blue-600 dark:text-blue-400 hover:underline select-all break-all">{{ $judge['email'] }}</a><span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $judge['type'] }}</span>
                                     @if ($judge['ownStudents']['count'] > 0)
                                         <flux:tooltip :content="$leanText($judge['ownStudents'])">
                                             <span class="block text-xs font-normal text-zinc-500 dark:text-zinc-400 underline decoration-dotted">{{ $ownLabel($judge['ownStudents']) }}</span>
                                         </flux:tooltip>
                                     @endif
                                 </flux:table.cell>
-                                <flux:table.cell>
+                                <flux:table.cell class="whitespace-normal">
                                     <flux:badge size="sm" :color="$statusBadge[$judge['status']][1]">{{ $statusBadge[$judge['status']][0] }}</flux:badge>
                                     @if ($judge['idle'])
                                         <flux:badge size="sm" color="amber">Idle</flux:badge>
