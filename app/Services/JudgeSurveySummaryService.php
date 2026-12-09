@@ -11,6 +11,7 @@ use App\Enums\JudgeSurvey\JudgeFocus;
 use App\Enums\JudgeSurvey\JudgeObstacle;
 use App\Enums\JudgeSurvey\ListeningDevice;
 use App\Models\JudgeSurveyResponse;
+use App\Models\RoomJudge;
 use App\Models\Version;
 use BackedEnum;
 use Illuminate\Support\Collection;
@@ -44,10 +45,13 @@ final class JudgeSurveySummaryService
      *     devices: array{judges: int, counts: array<string, int>},
      *     overall: array{respondents: int, average: ?float, counts: array<int, int>},
      *     judgeAgain: array{respondents: int, counts: array<string, int>},
-     *     comments: list<array{checkpoint: JudgeCheckpoint, text: string}>,
+     *     comments: list<array{checkpoint: JudgeCheckpoint, text: string, judge?: array{name: string, email: string}}>,
      * }|null
+     *
+     * $withJudges names the judge on each comment. It is for the Founder's
+     * view only: never pass it for Event Managers or anything stored.
      */
-    public function forVersion(Version $version): ?array
+    public function forVersion(Version $version, bool $withJudges = false): ?array
     {
         $rows = $this->rows($version);
 
@@ -58,11 +62,22 @@ final class JudgeSurveySummaryService
         $answered = $rows->filter(fn (array $row): bool => $row['answered']);
         $respondents = $answered->pluck('judge')->unique()->count();
 
+        $judges = $withJudges
+            ? RoomJudge::with('user')->where('version_id', $version->id)->get()->keyBy('id')
+            : collect();
+
         $comments = [];
         foreach ($answered->sortBy(fn (array $row): int => crc32($version->id.'-'.$row['id'])) as $row) {
-            if ($row['comment'] !== null) {
-                $comments[] = ['checkpoint' => $row['checkpoint'], 'text' => $row['comment']];
+            if ($row['comment'] === null) {
+                continue;
             }
+
+            $comment = ['checkpoint' => $row['checkpoint'], 'text' => $row['comment']];
+            if ($withJudges) {
+                $user = $judges->get($row['judge'])?->user;
+                $comment['judge'] = ['name' => (string) ($user->name ?? 'Unknown judge'), 'email' => (string) ($user->email ?? '')];
+            }
+            $comments[] = $comment;
         }
 
         return [

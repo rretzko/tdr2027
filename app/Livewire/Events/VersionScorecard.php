@@ -90,7 +90,7 @@ class VersionScorecard extends Component
             'strandedPending' => $this->strandedPending(),
             // Only computed for the tab on screen; the tabs switch via wire:model.live.
             'progress' => $this->tab === 'adjudication' ? $adjudication->forVersion($this->version) : null,
-            'judgeSurvey' => $this->tab === 'adjudication' ? $judgeSurvey->forVersion($this->version) : null,
+            'judgeSurvey' => $this->tab === 'adjudication' ? $judgeSurvey->forVersion($this->version, withJudges: Auth::user()?->isFounder() === true) : null,
             'judgeMeasures' => $this->tab === 'adjudication' ? $judgeMeasures->forVersion($this->version) : [],
             'retention' => $this->tab === 'registration' ? $retention->forVersion($this->version) : null,
             'registrationTiming' => $this->tab === 'registration' ? $registrationTiming->forVersion($this->version) : null,
