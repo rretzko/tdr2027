@@ -211,7 +211,7 @@
             </p>
             <table>
                 <thead>
-                    <tr><th>Judge</th><th class="num">Sheets</th><th class="num">Time on task</th><th class="num">Lean</th><th class="num">Drift</th><th class="num">Values used</th><th class="num">Top two</th><th class="num">Flat</th><th class="num">Revised</th></tr>
+                    <tr><th style="width: 28%;">Judge</th><th class="num">Sheets</th><th class="num">Time on task</th><th class="num">Lean</th><th class="num">Drift</th><th class="num">Values used</th><th class="num">Top two</th><th class="num">Flat</th><th class="num">Revised</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($room['judges'] as $judge)

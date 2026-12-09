@@ -78,7 +78,8 @@
                 {{-- md+: table --}}
                 <flux:table class="hidden md:table">
                     <flux:table.columns>
-                        <flux:table.column>Judge</flux:table.column>
+                        {{-- A fixed Judge width keeps every Room's columns lined up; long names wrap. --}}
+                        <flux:table.column class="w-56">Judge</flux:table.column>
                         <flux:table.column align="end">Sheets</flux:table.column>
                         <flux:table.column align="end">Time on task</flux:table.column>
                         <flux:table.column align="end">Lean</flux:table.column>
@@ -93,7 +94,7 @@
                     <flux:table.rows>
                         @foreach ($room['judges'] as $judge)
                             <flux:table.row wire:key="jm-{{ $room['room']['id'] }}-{{ $judge['id'] }}">
-                                <flux:table.cell>
+                                <flux:table.cell class="whitespace-normal">
                                     {{ $judge['name'] }}
                                     <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $judge['type'] }}</span>
                                 </flux:table.cell>
