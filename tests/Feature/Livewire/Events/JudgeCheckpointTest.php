@@ -393,3 +393,26 @@ test('only the Founder sees the judge name and email on Scorecard comments', fun
 
     expect(app(JudgeSurveySummaryService::class)->forVersion($version)['comments'][0])->not->toHaveKey('judge');
 });
+
+test('the Founder sees comments below the respondent threshold, Event Managers do not', function () {
+    $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $version = Version::factory()->create(['event_id' => $event->id, 'status' => EventStatus::Active]);
+    $eventManager = User::factory()->create();
+    app(VersionRoleService::class)->withVersion($version, fn () => $eventManager->assignRole('Event Manager'));
+
+    $judgeUser = User::factory()->create(['first_name' => 'Zebulon', 'last_name' => 'Quist', 'email' => 'zquist@example.test']);
+    makeSurveyResponse($version, ['room_judge_id' => RoomJudge::factory()->create(['version_id' => $version->id, 'user_id' => $judgeUser->id])->id, 'focus' => JudgeFocus::Fresh, 'comment' => 'Audio cut out twice', 'submitted_at' => now()]);
+
+    Livewire::actingAs(makeFounder())
+        ->test(VersionScorecard::class, ['version' => $version])
+        ->set('tab', 'adjudication')
+        ->assertSee('Audio cut out twice')
+        ->assertSee('Founder only: fewer than')
+        ->assertDontSee('Focus as judging goes on');
+
+    Livewire::actingAs($eventManager)
+        ->test(VersionScorecard::class, ['version' => $version])
+        ->set('tab', 'adjudication')
+        ->assertSee('Answers appear once')
+        ->assertDontSee('Audio cut out twice');
+});
