@@ -411,11 +411,16 @@
     @endif
 
     @if ($analysis['lines'] !== [])
+        @php
+            // Snapshots before schema 6 have no borderline band.
+            $hasBand = array_key_exists('borderline', $analysis['lines'][0]);
+            $bandOf = fn (array $line, bool $accepted): int => count(array_filter($line['borderline'] ?? [], fn (array $row): bool => $row['accepted'] === $accepted));
+        @endphp
         <h3>How close the cut-offs were</h3>
-        <p class="note">Near: candidates within 3% of the line's score on each side. Closest miss: how far the best candidate not accepted was from the line. * no stored cut-off; the line is the worst accepted total.</p>
+        <p class="note">Near: candidates within 3% of the line's score on each side. Closest miss: how far the best candidate not accepted was from the line. * no stored cut-off; the line is the worst accepted total.@if ($hasBand) Borderline: students whose result held on fewer than {{ \App\Services\SelectionAnalysisService::BORDERLINE_HOLDS }}% of possible judge panels drawn from each Room's own judges, so it depended on which judges heard them (accepted / not accepted). The Scorecard's Selection tab lists them by name.@endif</p>
         <table>
             <thead>
-                <tr><th>Voice part</th><th>Ensemble</th><th class="num">Line</th><th class="num">Accepted</th><th class="num">Closest miss</th><th class="num">Near: in / out</th><th class="num">Medians in / out</th></tr>
+                <tr><th>Voice part</th><th>Ensemble</th><th class="num">Line</th><th class="num">Accepted</th><th class="num">Closest miss</th><th class="num">Near: in / out</th><th class="num">Medians in / out</th>@if ($hasBand)<th class="num">Borderline: in / out</th>@endif</tr>
             </thead>
             <tbody>
                 @foreach ($analysis['lines'] as $line)
@@ -427,6 +432,9 @@
                         <td class="num">{{ $line['closestMiss'] ?? '—' }}</td>
                         <td class="num">{{ $line['nearAccepted'] }} / {{ $line['nearMissed'] }}</td>
                         <td class="num">{{ $line['acceptedMedian'] ?? '—' }} / {{ $line['missedMedian'] ?? '—' }}</td>
+                        @if ($hasBand)
+                            <td class="num">{{ $bandOf($line, true) }} / {{ $bandOf($line, false) }}</td>
+                        @endif
                     </tr>
                 @endforeach
             </tbody>

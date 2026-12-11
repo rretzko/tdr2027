@@ -227,5 +227,88 @@
                 </div>
             </div>
         </flux:card>
+
+        {{-- Borderline band: results that depended on which judges heard them --}}
+        @php
+            $borderlineLines = $lines->filter(fn (array $line): bool => ($line['borderline'] ?? []) !== []);
+            $borderlineAll = $borderlineLines->flatMap(fn (array $line): array => $line['borderline']);
+            $hasBand = $lines->contains(fn (array $line): bool => array_key_exists('borderline', $line));
+            $resultLabel = fn (array $row): string => $row['accepted'] ? 'Accepted' : 'Not accepted';
+            $student = fn (array $row): array => $borderlineStudents[$row['candidateId']] ?? ['name' => 'Candidate '.$row['candidateId'], 'school' => ''];
+        @endphp
+        @if ($hasBand)
+            <div class="mt-10">
+                <flux:heading size="lg" class="mb-1">Borderline results</flux:heading>
+                <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400 max-w-3xl mb-3">
+                    Each Room's judges are a small sample of the judges who could have been there. For every possible panel drawn from a Room's own judges
+                    (the same judge can fill two seats), the line is re-drawn for the same number of places.
+                    "Holds on" is the share of those panels that give the student the same result; under {{ \App\Services\SelectionAnalysisService::BORDERLINE_HOLDS }}%, the result depended on which judges heard them.
+                    These are the students worth a second listen before results go out, and the ones to be careful about when families ask.
+                </flux:text>
+
+                @if ($borderlineAll->isEmpty())
+                    <flux:callout icon="check-circle" color="green">
+                        <flux:callout.heading>No borderline results</flux:callout.heading>
+                        <flux:callout.text>Every result held on at least {{ \App\Services\SelectionAnalysisService::BORDERLINE_HOLDS }}% of judge panels.</flux:callout.text>
+                    </flux:callout>
+                @else
+                    <flux:text class="mb-4">
+                        <span class="font-semibold text-zinc-800 dark:text-white tabular-nums">{{ $borderlineAll->count() }} of {{ number_format($outcomes['decided']) }} decided students</span> ({{ (int) round(100 * $borderlineAll->count() / max(1, $outcomes['decided'])) }}%): {{ $borderlineAll->where('accepted', true)->count() }} accepted, {{ $borderlineAll->where('accepted', false)->count() }} not accepted.
+                    </flux:text>
+
+                    @foreach ($borderlineLines as $line)
+                        <flux:heading size="md" class="mb-2 {{ $loop->first ? '' : 'mt-6' }}">
+                            {{ $lineName($line) }} <span class="font-normal text-zinc-500 dark:text-zinc-400">· line {{ $line['line'] }}{{ $line['lineSource'] === 'lowest_accepted' ? '*' : '' }}</span>
+                        </flux:heading>
+
+                        {{-- Mobile: cards --}}
+                        <div class="space-y-2 md:hidden">
+                            @foreach ($line['borderline'] as $row)
+                                <flux:card class="space-y-1" wire:key="m-border-{{ $line['key'] }}-{{ $row['candidateId'] }}">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <flux:heading size="sm">{{ $student($row)['name'] }}</flux:heading>
+                                        <flux:badge size="sm" :color="$row['accepted'] ? 'blue' : 'orange'">{{ $resultLabel($row) }}</flux:badge>
+                                    </div>
+                                    <flux:text size="sm" class="text-zinc-500 dark:text-zinc-400">{{ $student($row)['school'] }}</flux:text>
+                                    <flux:text size="sm" class="tabular-nums">Total {{ $row['total'] }} · holds on {{ $row['holds'] }}% of panels</flux:text>
+                                    @if ($row['holds'] < 50)
+                                        <flux:badge size="sm" color="amber">Most panels: {{ $row['accepted'] ? 'not accepted' : 'accepted' }}</flux:badge>
+                                    @endif
+                                </flux:card>
+                            @endforeach
+                        </div>
+
+                        {{-- md+: table --}}
+                        <flux:table class="hidden md:table">
+                            <flux:table.columns>
+                                <flux:table.column>Student</flux:table.column>
+                                <flux:table.column>School</flux:table.column>
+                                <flux:table.column align="end">Total</flux:table.column>
+                                <flux:table.column>Result</flux:table.column>
+                                <flux:table.column align="end">Holds on</flux:table.column>
+                            </flux:table.columns>
+                            <flux:table.rows>
+                                @foreach ($line['borderline'] as $row)
+                                    <flux:table.row :key="'border-'.$line['key'].'-'.$row['candidateId']">
+                                        <flux:table.cell class="font-medium">{{ $student($row)['name'] }}</flux:table.cell>
+                                        <flux:table.cell class="whitespace-normal">{{ $student($row)['school'] }}</flux:table.cell>
+                                        <flux:table.cell align="end" class="tabular-nums">{{ $row['total'] }}</flux:table.cell>
+                                        <flux:table.cell>
+                                            <flux:badge size="sm" :color="$row['accepted'] ? 'blue' : 'orange'">{{ $resultLabel($row) }}</flux:badge>
+                                        </flux:table.cell>
+                                        <flux:table.cell align="end" class="tabular-nums">
+                                            {{ $row['holds'] }}%
+                                            @if ($row['holds'] < 50)
+                                                <flux:badge size="sm" color="amber" class="ml-2">Most panels: {{ $row['accepted'] ? 'not accepted' : 'accepted' }}</flux:badge>
+                                            @endif
+                                        </flux:table.cell>
+                                    </flux:table.row>
+                                @endforeach
+                            </flux:table.rows>
+                        </flux:table>
+                    @endforeach
+                @endif
+            </div>
+        @endif
     @endif
 @endif

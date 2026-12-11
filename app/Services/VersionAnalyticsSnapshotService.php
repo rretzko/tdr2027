@@ -43,7 +43,8 @@ final class VersionAnalyticsSnapshotService
     // 3: adjudication.judgeMeasures (JudgeMeasuresService) added 2026-11-23.
     // 4: selection.analysis lines carry acceptedRange/missedRange instead of histogram (2026-11-23).
     // 5: registration.studentReturn (StudentReturnService) added 2026-12-11.
-    public const SCHEMA_VERSION = 5;
+    // 6: selection.analysis lines carry measured + borderline (PanelSpreadService) 2026-12-11.
+    public const SCHEMA_VERSION = 6;
 
     public function __construct(
         private readonly VersionScorecardService $scorecard,

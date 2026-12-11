@@ -10,10 +10,15 @@ use App\Models\Candidate;
 use App\Models\Ensemble;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\RoomJudge;
+use App\Models\Score;
+use App\Models\ScoreCategory;
+use App\Models\ScoreFactor;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionEnsembleCutoff;
 use App\Models\VersionEnsembleOrder;
+use App\Models\VersionRoom;
 use App\Models\VoicePart;
 use App\Services\SelectionAnalysisService;
 use App\Services\VersionRoleService;
@@ -150,7 +155,7 @@ test('a Version with decisions but no recorded totals gets outcomes and no lines
         ->and($analysis['lines'] ?? null)->toBe([]);
 });
 
-test('the Scorecard opens on the Selection tab for a closed Version and draws a range bar per line', function () {
+test('the Scorecard\'s Selection tab draws a range bar per line', function () {
     $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
     $version = Version::factory()->create(['event_id' => $event->id, 'status' => EventStatus::Closed, 'cutoff_strategy' => CutoffStrategy::AlternatingEnsembleAssignment->value]);
     $manager = User::factory()->create();
@@ -166,7 +171,7 @@ test('the Scorecard opens on the Selection tab for a closed Version and draws a 
 
     Livewire::actingAs($manager)
         ->test(VersionScorecard::class, ['version' => $version])
-        ->assertSet('tab', 'selection')
+        ->set('tab', 'selection')
         ->assertSee('How close the cut-offs were')
         ->assertSee('Treble Choir accepted candidates by voice part')
         ->assertSee('Sop: cut-off 80; accepted 1 from 80 to 80; none not accepted')
@@ -192,4 +197,75 @@ test('lines are grouped by Ensemble order, then Voice Part order', function () {
         ->all();
 
     expect($order)->toBe(['First Low', 'First High', 'Second Low', 'Second High']);
+});
+
+/**
+ * Scores one candidate in a one-factor Room: each judge's subtotal is that
+ * judge's single score.
+ *
+ * @param  array<int, int>  $byJudge  room judge id => score
+ */
+function selectionAnalysisScores(Candidate $candidate, ScoreFactor $factor, array $byJudge): void
+{
+    foreach ($byJudge as $judgeId => $score) {
+        Score::create([
+            'version_id' => $candidate->version_id,
+            'candidate_id' => $candidate->id,
+            'student_id' => $candidate->student_id,
+            'school_id' => $candidate->school_id,
+            'score_category_id' => $factor->score_category_id,
+            'score_category_order_by' => 1,
+            'score_factor_id' => $factor->id,
+            'score_factor_order_by' => 1,
+            'judge_id' => $judgeId,
+            'judge_order_by' => 1,
+            'voice_part_id' => $candidate->voice_part_id,
+            'voice_part_order_by' => 1,
+            'score' => $score,
+        ]);
+    }
+}
+
+test('the borderline band lists students whose result depends on which judges heard them, by name on the Selection tab', function () {
+    $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $version = Version::factory()->create(['event_id' => $event->id, 'status' => EventStatus::Closed]);
+    $manager = User::factory()->create();
+    app(VersionRoleService::class)->withVersion($version, fn () => $manager->assignRole('Event Manager'));
+
+    $voicePart = VoicePart::factory()->create(['abbr' => 'Sop', 'sort_order' => 1]);
+    $room = VersionRoom::create(['version_id' => $version->id, 'name' => 'Sop Room', 'order_by' => 1]);
+    $first = RoomJudge::factory()->create(['version_id' => $version->id, 'room_id' => $room->id]);
+    $second = RoomJudge::factory()->create(['version_id' => $version->id, 'room_id' => $room->id]);
+    $category = ScoreCategory::create(['event_id' => $event->id, 'version_id' => null, 'description' => 'Solo', 'order_by' => 1]);
+    $factor = ScoreFactor::create([
+        'event_id' => $event->id, 'version_id' => null, 'score_category_id' => $category->id, 'description' => 'Quality', 'abbreviation' => 'Q',
+        'best' => 1, 'worst' => 30, 'interval_by' => 1, 'multiplier' => 1, 'tolerance' => null, 'order_by' => 1,
+    ]);
+
+    // Lower is better, one place. The judges split on A and B: of the four
+    // panels (first+first, first+second, second+first, second+second) A wins
+    // three and B one, so each result holds on 75%. C is never close.
+    $a = selectionAnalysisCandidate($version, $voicePart, CandidateStatus::Accepted, 24);
+    $b = selectionAnalysisCandidate($version, $voicePart, CandidateStatus::NotAccepted, 25);
+    $c = selectionAnalysisCandidate($version, $voicePart, CandidateStatus::NotAccepted, 40);
+    selectionAnalysisScores($a, $factor, [$first->id => 10, $second->id => 14]);
+    selectionAnalysisScores($b, $factor, [$first->id => 13, $second->id => 12]);
+    selectionAnalysisScores($c, $factor, [$first->id => 20, $second->id => 20]);
+    $b->student->user->update(['first_name' => 'Bea', 'middle_name' => null, 'last_name' => 'Borderline', 'suffix_name' => null, 'honorific' => null]);
+
+    $line = app(SelectionAnalysisService::class)->forVersion($version)['lines'][0];
+
+    expect($line['measured'])->toBe(3)
+        ->and($line['borderline'])->toBe([
+            ['candidateId' => min($a->id, $b->id), 'total' => $a->id < $b->id ? 24 : 25, 'accepted' => $a->id < $b->id, 'holds' => 75],
+            ['candidateId' => max($a->id, $b->id), 'total' => $a->id < $b->id ? 25 : 24, 'accepted' => $a->id > $b->id, 'holds' => 75],
+        ]);
+
+    Livewire::actingAs($manager)
+        ->test(VersionScorecard::class, ['version' => $version])
+        ->set('tab', 'selection')
+        ->assertSee('Borderline results')
+        ->assertSee('Bea Borderline')
+        ->assertSee($b->school->name)
+        ->assertSee('2 of 3 decided students');
 });

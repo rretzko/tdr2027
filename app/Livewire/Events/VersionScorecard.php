@@ -89,6 +89,8 @@ class VersionScorecard extends Component
             'fees_outstanding' => $snapshot->registration_fees_outstanding_cents / 100,
         ])->values()->all();
 
+        $selectionAnalysis = $this->tab === 'selection' ? $selection->forVersion($this->version) : null;
+
         return view('livewire.events.version-scorecard', [
             'metrics' => $scorecard->metricsFor($this->version),
             'rows' => $rows,
@@ -102,10 +104,36 @@ class VersionScorecard extends Component
             'retention' => $this->tab === 'registration' ? $retention->forVersion($this->version) : null,
             'studentReturn' => $this->tab === 'registration' ? $studentReturn->forVersion($this->version) : null,
             'registrationTiming' => $this->tab === 'registration' ? $registrationTiming->forVersion($this->version) : null,
-            'selection' => $this->tab === 'selection' ? $selection->forVersion($this->version) : null,
+            'selection' => $selectionAnalysis,
+            'borderlineStudents' => $this->borderlineStudents($selectionAnalysis),
             'hasAnalyticsSnapshot' => VersionAnalyticsSnapshot::where('version_id', $this->version->id)->exists(),
             'pieCharts' => $this->tab === 'selection' ? $this->pieCharts($cutoffs) : collect(),
         ]);
+    }
+
+    /**
+     * Names and schools for the Selection tab's borderline band. The
+     * analysis carries candidate ids only, since the Close snapshot stores
+     * it and keeps no student names; the live tab looks them up here.
+     *
+     * @param  ?array<string, mixed>  $analysis
+     * @return array<int, array{name: string, school: string}>
+     */
+    private function borderlineStudents(?array $analysis): array
+    {
+        $ids = collect($analysis['lines'] ?? [])->flatMap(fn (array $line): array => array_column($line['borderline'] ?? [], 'candidateId'))->unique();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return Candidate::whereIn('id', $ids)
+            ->with(['student.user', 'school'])
+            ->get()
+            ->mapWithKeys(fn (Candidate $candidate): array => [$candidate->id => [
+                'name' => (string) $candidate->student->user->name,
+                'school' => (string) $candidate->school->name,
+            ]])
+            ->all();
     }
 
     /**
