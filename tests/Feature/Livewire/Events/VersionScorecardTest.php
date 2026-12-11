@@ -167,18 +167,20 @@ class VersionScorecardTest extends TestCase
             ->assertDontSee('Snapshot history');
     }
 
-    public function test_lands_on_the_registration_tab_before_adjudication_opens(): void
+    public function test_lands_on_the_summary_tab(): void
     {
         $version = $this->makeVersion();
 
         Livewire::actingAs($this->makeEventManager($version))
             ->test(VersionScorecard::class, ['version' => $version])
-            ->assertSet('tab', 'registration')
+            ->assertSet('tab', 'summary')
+            ->assertSee('The top findings from the Registration, Adjudication and Selection tabs')
+            ->set('tab', 'registration')
             ->assertSee('Invited Teachers')
             ->assertDontSee('Overall progress');
     }
 
-    public function test_lands_on_the_adjudication_tab_once_the_window_opens(): void
+    public function test_the_adjudication_tab_shows_an_open_window(): void
     {
         $version = $this->makeVersion();
         VersionDate::create([
@@ -191,7 +193,7 @@ class VersionScorecardTest extends TestCase
 
         Livewire::actingAs($this->makeEventManager($version))
             ->test(VersionScorecard::class, ['version' => $version])
-            ->assertSet('tab', 'adjudication')
+            ->set('tab', 'adjudication')
             ->assertSee('Adjudication is open')
             ->assertSee('Overall progress')
             ->assertSee('Treble Scales');
@@ -290,6 +292,7 @@ class VersionScorecardTest extends TestCase
 
         Livewire::actingAs($this->makeEventManager($version))
             ->test(VersionScorecard::class, ['version' => $version])
+            ->set('tab', 'registration')
             ->assertSee('School retention')
             ->assertSee('Compared with Last Year Choir')
             ->assertSee('Student return')
@@ -304,6 +307,7 @@ class VersionScorecardTest extends TestCase
 
         Livewire::actingAs($this->makeEventManager($version))
             ->test(VersionScorecard::class, ['version' => $version])
+            ->set('tab', 'registration')
             ->assertOk()
             ->assertDontSee('School retention');
     }

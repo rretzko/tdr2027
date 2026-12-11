@@ -49,10 +49,17 @@
 
     <flux:tab.group>
         <flux:tabs wire:model.live="tab">
+            <flux:tab name="summary" icon="document-text">Summary</flux:tab>
             <flux:tab name="registration" icon="user-group">Registration</flux:tab>
             <flux:tab name="adjudication" icon="musical-note">Adjudication</flux:tab>
             <flux:tab name="selection" icon="trophy">Selection</flux:tab>
         </flux:tabs>
+
+        <flux:tab.panel name="summary">
+            @if ($summary !== null)
+                @include('livewire.events.version-scorecard-summary', ['summary' => $summary])
+            @endif
+        </flux:tab.panel>
 
         <flux:tab.panel name="selection">
             @if ($tab === 'selection')
