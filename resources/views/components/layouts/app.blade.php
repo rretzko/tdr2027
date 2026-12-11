@@ -217,10 +217,14 @@
                     <flux:sidebar.item icon="document-text" :href="route('guides.show', 'adjudicator-guide')" target="_blank">
                         Adjudicator Guide
                     </flux:sidebar.item>
-                    @if (app(\App\Services\VersionRoleAssignmentService::class)->hasActiveOrSandboxVersionRole(auth()->user()))
+                    @php $hasVersionRole = app(\App\Services\VersionRoleAssignmentService::class)->hasActiveOrSandboxVersionRole(auth()->user()); @endphp
+                    {{-- The Founder supports every Event, so always has the Event Manager Guide. --}}
+                    @if ($hasVersionRole || auth()->user()->isFounder())
                         <flux:sidebar.item icon="document-text" :href="route('guides.show', 'event-manager-guide')" target="_blank">
                             Event Manager Guide
                         </flux:sidebar.item>
+                    @endif
+                    @if ($hasVersionRole)
                         <flux:modal.trigger name="student-folder-slides">
                             <flux:sidebar.item icon="photo" x-on:click="Livewire.dispatch('student-folder-slides-opened')">
                                 Student Folder Slides

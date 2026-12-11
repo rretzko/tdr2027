@@ -108,3 +108,21 @@ test('event manager guide redirects to a signed S3 URL for an active version rol
 
     get(route('guides.show', 'event-manager-guide'))->assertRedirect();
 });
+
+test('event manager guide redirects to a signed S3 URL for the Founder, with no version role', function () {
+    Storage::fake('s3');
+    actingAs(User::where('email', 'rick@mfrholdings.com')->first() ?? User::factory()->create(['email' => 'rick@mfrholdings.com', 'email_verified_at' => now()]));
+
+    get(route('guides.show', 'event-manager-guide'))->assertRedirectContains('event-manager-guide.pdf');
+});
+
+test('the sidebar shows the event manager guide to the Founder with no version role, but not to other users', function () {
+    $founder = User::where('email', 'rick@mfrholdings.com')->first() ?? User::factory()->create(['email' => 'rick@mfrholdings.com', 'email_verified_at' => now()]);
+    actingAs($founder);
+    expect(Blade::render('<x-layouts.app>x</x-layouts.app>'))->toContain(route('guides.show', 'event-manager-guide'));
+
+    $director = User::factory()->create(['email_verified_at' => now()]);
+    Teacher::factory()->create(['user_id' => $director->id, 'onboarding_completed_at' => now()]);
+    actingAs($director);
+    expect(Blade::render('<x-layouts.app>x</x-layouts.app>'))->not->toContain(route('guides.show', 'event-manager-guide'));
+});

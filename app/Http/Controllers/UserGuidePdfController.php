@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
  * Teacher Guide are open to every authenticated account; Adjudicator Guide
  * is for directors only (any account without a student record, the same
  * test app.blade.php uses for its portal split); Event Manager
- * Guide is shown only when VersionRoleAssignmentService::
+ * Guide is shown only to the Founder or when VersionRoleAssignmentService::
  * hasActiveOrSandboxVersionRole() is true, but that's a UI nicety, so this
  * controller re-checks it independently in case the link is reached
  * directly. Redirects to a short-lived signed S3 URL rather than streaming
@@ -36,7 +36,7 @@ class UserGuidePdfController extends Controller
         }
 
         if ($guide === 'event-manager-guide') {
-            abort_unless($this->versionRoles->hasActiveOrSandboxVersionRole(Auth::user()), 403);
+            abort_unless(Auth::user()->isFounder() || $this->versionRoles->hasActiveOrSandboxVersionRole(Auth::user()), 403);
         }
 
         return redirect()->away(
