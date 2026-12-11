@@ -216,7 +216,7 @@ Decisions made while building:
 
 Left for release:
 
-- Rebuild the adjudicator guide PDF (`build.py adjudicator`). Edge wouldn't
+- Rebuild the adjudicator and event-manager guide PDFs (`build.py adjudicator event-manager`); both .md files are updated. Edge wouldn't
   print from the build session; the .md is updated. Upload at release, not
   before (runbook §11.1).
 - ~~Run the migration on production before the deploy.~~ Done 2026-12-11
