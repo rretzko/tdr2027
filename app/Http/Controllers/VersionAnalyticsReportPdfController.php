@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Version;
 use App\Models\VersionAnalyticsSnapshot;
+use App\Services\ScorecardSummaryService;
 use App\Services\VersionRoleAssignmentService;
 use App\Support\Charts\EnsemblePieCharts;
 use App\Support\Charts\SvgCharts;
@@ -24,7 +25,7 @@ use Illuminate\Support\Str;
  */
 class VersionAnalyticsReportPdfController extends Controller
 {
-    public function __invoke(Version $version, VersionRoleAssignmentService $roles): Response
+    public function __invoke(Version $version, VersionRoleAssignmentService $roles, ScorecardSummaryService $summary): Response
     {
         abort_unless($roles->canManageEvent(Auth::user(), $version->event), 403);
 
@@ -43,6 +44,8 @@ class VersionAnalyticsReportPdfController extends Controller
             'adjudication' => $adjudication,
             'selection' => $selection,
             'analysis' => $analysis,
+            // From the snapshot's own sections, so the PDF summary matches the rest of the report.
+            'summary' => $summary->fromSections($version, $registration, $adjudication, $selection),
             'charts' => [
                 'registrationTiming' => isset($registration['timing']['rows'])
                     ? SvgCharts::columns($registration['timing']['rows'], ['early' => SvgCharts::BLUE, 'middle' => SvgCharts::GREEN, 'late' => SvgCharts::ORANGE], 'x')
