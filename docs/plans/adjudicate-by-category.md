@@ -216,9 +216,7 @@ Decisions made while building:
 
 Left for release:
 
-- ~~Rebuild the guide PDFs.~~ Done 2026-12-11 (run build.py from PowerShell; from Git Bash, Edge silently writes nothing). Still to do: upload both PDFs at release, not before (runbook §11.1). Edge wouldn't
-  print from the build session; the .md is updated. Upload at release, not
-  before (runbook §11.1).
+- ~~Rebuild the guide PDFs.~~ Done 2026-12-11 (run build.py from PowerShell; from Git Bash, Edge silently writes nothing). Still to do: upload both PDFs at release, not before (runbook §11.1).
 - ~~Run the migration on production before the deploy.~~ Done 2026-12-11
   (SQL by hand, recorded in `migrations`).
 - Push to main only when no Version is in its adjudication window.
