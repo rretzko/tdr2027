@@ -88,6 +88,7 @@ use App\Livewire\Founder\Issues as FounderIssues;
 use App\Livewire\Founder\MergeStudents as FounderMergeStudents;
 use App\Livewire\Founder\PlatformInvoices as FounderPlatformInvoices;
 use App\Livewire\Founder\RemoveBotRegistrations as FounderRemoveBotRegistrations;
+use App\Livewire\Founder\ResetTeacherPassword as FounderResetTeacherPassword;
 use App\Livewire\Founder\Runbook as FounderRunbook;
 use App\Livewire\Founder\StudentFolio as FounderStudentFolio;
 use App\Livewire\Founder\TeacherVerification as FounderTeacherVerification;
@@ -222,6 +223,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified', 'founder'])->group(function () {
     Route::get('/founder/add-teacher', FounderAddTeacher::class)->name('founder.add-teacher');
     Route::get('/founder/impersonate', FounderImpersonate::class)->name('founder.impersonate');
+    Route::get('/founder/reset-teacher-password', FounderResetTeacherPassword::class)->name('founder.reset-teacher-password');
     Route::get('/founder/event-deadlines', FounderEventDeadlines::class)->name('founder.event-deadlines');
     Route::get('/founder/trackable-pages', FounderTrackablePages::class)->name('founder.trackable-pages');
     Route::get('/founder/merge-students', FounderMergeStudents::class)->name('founder.merge-students');
