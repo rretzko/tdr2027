@@ -128,6 +128,13 @@
         The report can't show how much the scores changed, only that they were changed.
     </dd>
 
+    <dt>Time on task</dt>
+    <dd>
+        Roughly how long the judge spent working: the time between their consecutive actions on the judging page (opening a student, playing a recording, saving scores), added up. Any pause longer than 20 minutes is treated as a break and left out, so the figure counts working time rather than the days the judging was spread over.
+        The number in brackets is how many sittings the judge used. The figure can't tell a judge listening from one who stepped away with a recording still playing, and it doesn't include time after their last action in a sitting.
+        <strong>Saves only</strong> marks judges whose page activity wasn't recorded, so only their score saves were used. Their time is a little low, because it misses the first student of each sitting.
+    </dd>
+
     <dt>Judge check-ins</dt>
     <dd>
         Short optional questions judges answered at points during their work: how focused they felt, what they listened on, and any problems.
