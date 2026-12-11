@@ -19,6 +19,7 @@ use App\Services\JudgeMeasuresService;
 use App\Services\JudgeSurveySummaryService;
 use App\Services\RegistrationTimingService;
 use App\Services\SchoolRetentionService;
+use App\Services\ScorecardSummaryService;
 use App\Services\SelectionAnalysisService;
 use App\Services\StudentReturnService;
 use App\Services\VersionRoleAssignmentService;
@@ -43,7 +44,7 @@ class VersionScorecard extends Component
 {
     public Version $version;
 
-    /** registration | adjudication | selection */
+    /** summary | registration | adjudication | selection */
     #[Url(as: 'tab')]
     public string $tab = '';
 
@@ -53,16 +54,20 @@ class VersionScorecard extends Component
 
         $this->version = $version;
 
-        if (! in_array($this->tab, ['registration', 'adjudication', 'selection'], true)) {
-            $this->tab = match (true) {
-                $version->isClosed() => 'selection',
-                $this->adjudicationHasBegun() => 'adjudication',
-                default => 'registration',
-            };
+        if (! in_array($this->tab, ['summary', 'registration', 'adjudication', 'selection'], true)) {
+            $this->tab = 'summary';
         }
     }
 
-    public function render(VersionScorecardService $scorecard, AdjudicationProgressService $adjudication, SchoolRetentionService $retention, JudgeSurveySummaryService $judgeSurvey, RegistrationTimingService $registrationTiming, SelectionAnalysisService $selection, EnsembleCutoffService $cutoffs, JudgeMeasuresService $judgeMeasures, StudentReturnService $studentReturn): View
+    /**
+     * Recompute a live summary now instead of waiting out its cache.
+     */
+    public function refreshSummary(ScorecardSummaryService $summary): void
+    {
+        $summary->forVersion($this->version, fresh: true);
+    }
+
+    public function render(VersionScorecardService $scorecard, AdjudicationProgressService $adjudication, SchoolRetentionService $retention, JudgeSurveySummaryService $judgeSurvey, RegistrationTimingService $registrationTiming, SelectionAnalysisService $selection, EnsembleCutoffService $cutoffs, JudgeMeasuresService $judgeMeasures, StudentReturnService $studentReturn, ScorecardSummaryService $summary): View
     {
         $snapshots = $this->version->scorecardSnapshots()->orderBy('captured_on')->get();
         $deadline = $this->postmarkDeadline();
@@ -90,6 +95,7 @@ class VersionScorecard extends Component
             'deadline' => $deadline,
             'strandedPending' => $this->strandedPending(),
             // Only computed for the tab on screen; the tabs switch via wire:model.live.
+            'summary' => $this->tab === 'summary' ? $summary->forVersion($this->version) : null,
             'progress' => $this->tab === 'adjudication' ? $adjudication->forVersion($this->version) : null,
             'judgeSurvey' => $this->tab === 'adjudication' ? $judgeSurvey->forVersion($this->version, withJudges: Auth::user()?->isFounder() === true) : null,
             'judgeMeasures' => $this->tab === 'adjudication' ? $judgeMeasures->forVersion($this->version) : [],
@@ -120,19 +126,6 @@ class VersionScorecard extends Component
             $this->version->availableVoiceParts(),
             $counts,
         );
-    }
-
-    /**
-     * Whether the adjudication window has opened, so the page lands on the
-     * Adjudication tab once judging is under way.
-     */
-    private function adjudicationHasBegun(): bool
-    {
-        $startAt = VersionDate::where('version_id', $this->version->id)
-            ->where('date_type', VersionDateType::Adjudication)
-            ->value('start_at');
-
-        return $startAt !== null && Carbon::parse($startAt)->lte(Carbon::now());
     }
 
     /**

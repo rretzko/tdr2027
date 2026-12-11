@@ -18,6 +18,9 @@
         .pies td { border: none; text-align: center; vertical-align: top; }
         .muted { color: #777; }
         .avoid-break { page-break-inside: avoid; }
+        .finding { margin: 0 0 8px; }
+        .finding-headline { font-weight: bold; font-size: 11px; margin: 0 0 2px; }
+        .finding-detail { margin: 0 0 0 12px; line-height: 1.35; }
         table.compact th, table.compact td { padding: 3px 6px; }
         dl.appendix { margin: 0 0 6px; }
         dl.appendix dt { font-weight: bold; margin-top: 5px; }
@@ -48,6 +51,34 @@
     {{ $version->event->name }} &mdash; {{ $version->name }}<br>
     As of Close Audition, {{ $date($snapshot->captured_at->toIso8601String(), 'M j, Y \a\t g:i a') }}. Figures are frozen at Close and don't change if data is edited later.
 </p>
+
+{{-- ============================== Summary ============================== --}}
+@if ($summary !== [])
+    @php
+        $toneHeadings = [
+            \App\Services\ScorecardSummaryService::TONE_ATTENTION => ['Needs attention', '#c2410c'],
+            \App\Services\ScorecardSummaryService::TONE_NOTE => ['Worth knowing', '#2a78d6'],
+            \App\Services\ScorecardSummaryService::TONE_GOOD => ['Went well', '#15803d'],
+        ];
+        $summaryByTone = collect($summary)->groupBy('tone');
+        $findingNumber = 0;
+    @endphp
+    <h2>Summary</h2>
+    <p class="note">The top findings from this report, in plain language. Each points to the section with the detail.</p>
+    @foreach ($toneHeadings as $tone => [$toneHeading, $toneColor])
+        @if ($summaryByTone->has($tone))
+            <h3 style="color: {{ $toneColor }}">{{ $toneHeading }}</h3>
+            @foreach ($summaryByTone[$tone] as $finding)
+                @php $findingNumber++; @endphp
+                <div class="avoid-break finding">
+                    <p class="finding-headline">{{ $findingNumber }}. {{ $finding['headline'] }}</p>
+                    <p class="finding-detail">{{ $finding['detail'] }} <span class="muted">({{ ucfirst($finding['tab']) }})</span></p>
+                </div>
+            @endforeach
+        @endif
+    @endforeach
+    <div class="page-break"></div>
+@endif
 
 {{-- ============================== Registration ============================== --}}
 <h2>1. Registration</h2>
