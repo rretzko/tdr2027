@@ -1,6 +1,6 @@
 # Adjudicate by Category
 
-Status: **Built 2026-12-11 on this branch; not pushed or merged.** See
+Status: **Released 2026-12-11** (main c0e07c8; guide PDFs uploaded the same day). See
 "Build notes" at the end for decisions and what's left for release.
 Branch: `feature/adjudicate-by-category` (off `dev`). Do not push or merge while
 any Version is in its adjudication window, so judges never see the page change
@@ -216,7 +216,8 @@ Decisions made while building:
 
 Left for release:
 
-- ~~Rebuild the guide PDFs.~~ Done 2026-12-11 (run build.py from PowerShell; from Git Bash, Edge silently writes nothing). Still to do: upload both PDFs at release, not before (runbook §11.1).
+- ~~Rebuild the guide PDFs.~~ Done 2026-12-11 (run build.py from PowerShell; from Git Bash, Edge silently writes nothing). Uploaded to S3 2026-12-11 after the deploy.
 - ~~Run the migration on production before the deploy.~~ Done 2026-12-11
   (SQL by hand, recorded in `migrations`).
-- Push to main only when no Version is in its adjudication window.
+- ~~Push to main only when no Version is in its adjudication window.~~ Pushed 2026-12-11; no window was open.
+- Still to do: tell Event Managers before Version 97's window (Jan 30, 2027), and tell the judge who asked.

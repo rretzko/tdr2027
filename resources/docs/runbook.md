@@ -473,8 +473,9 @@ The sidebar's **User Guides** links don't read `docs/user-guides/*.md`. They
 redirect to PDFs on S3 at `tutorials/user-guides/<guide>.pdf`, where `<guide>`
 is `student-guide`, `teacher-guide`, `adjudicator-guide` or
 `event-manager-guide`. Editing the Markdown and deploying changes nothing users
-see. The production bucket is `auditionsuite-production` (the guides were last
-uploaded there on 2026-11-30); staging has no guide PDFs. There's no
+see. The production bucket is `auditionsuite-production` (the Adjudicator and
+Event Manager guides were last uploaded there on 2026-12-11, the others on
+2026-11-30); staging has no guide PDFs. There's no
 Registration Manager guide: their pages are in the Event Manager Guide, §16.
 
 After any guide change:
