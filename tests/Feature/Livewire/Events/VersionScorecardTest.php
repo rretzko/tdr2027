@@ -292,8 +292,10 @@ class VersionScorecardTest extends TestCase
             ->test(VersionScorecard::class, ['version' => $version])
             ->assertSee('School retention')
             ->assertSee('Compared with Last Year Choir')
+            ->assertSee('Student return')
             ->set('tab', 'adjudication')
-            ->assertDontSee('School retention');
+            ->assertDontSee('School retention')
+            ->assertDontSee('Student return');
     }
 
     public function test_the_retention_panel_is_left_out_without_a_previous_version(): void
