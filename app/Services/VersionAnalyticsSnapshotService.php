@@ -42,7 +42,8 @@ final class VersionAnalyticsSnapshotService
     // 2: selection.analysis (SelectionAnalysisService) added 2026-11-23.
     // 3: adjudication.judgeMeasures (JudgeMeasuresService) added 2026-11-23.
     // 4: selection.analysis lines carry acceptedRange/missedRange instead of histogram (2026-11-23).
-    public const SCHEMA_VERSION = 4;
+    // 5: registration.studentReturn (StudentReturnService) added 2026-12-11.
+    public const SCHEMA_VERSION = 5;
 
     public function __construct(
         private readonly VersionScorecardService $scorecard,
@@ -54,6 +55,7 @@ final class VersionAnalyticsSnapshotService
         private readonly EnsembleCutoffService $cutoffs,
         private readonly SelectionAnalysisService $selectionAnalysis,
         private readonly JudgeMeasuresService $judgeMeasures,
+        private readonly StudentReturnService $studentReturn,
     ) {}
 
     public function capture(Version $version, ?User $capturedBy = null, ?Carbon $at = null): VersionAnalyticsSnapshot
@@ -99,6 +101,11 @@ final class VersionAnalyticsSnapshotService
             $retention['prior'] = ['id' => $retention['prior']->id, 'name' => $retention['prior']->name];
         }
 
+        $studentReturn = $this->studentReturn->forVersion($version, $at);
+        if ($studentReturn !== null) {
+            $studentReturn['prior'] = ['id' => $studentReturn['prior']->id, 'name' => $studentReturn['prior']->name];
+        }
+
         return $this->plain([
             'counts' => [
                 'invitedTeachers' => $metrics->invitedTeachers,
@@ -119,6 +126,7 @@ final class VersionAnalyticsSnapshotService
             ],
             'timing' => $this->timing->forVersion($version, $at),
             'retention' => $retention,
+            'studentReturn' => $studentReturn,
             'uploads' => $this->uploads($version),
             'strandedPending' => $this->strandedPending($version),
         ]);

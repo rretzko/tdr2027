@@ -116,6 +116,11 @@
                 @include('livewire.events.version-scorecard-retention', ['retention' => $retention])
             @endif
 
+            {{-- Year-over-year student return, by last year's result --}}
+            @if ($studentReturn !== null)
+                @include('livewire.events.version-scorecard-student-return', ['studentReturn' => $studentReturn])
+            @endif
+
             {{-- Registrations by day, relative to the deadlines --}}
             @if ($registrationTiming !== null)
                 @include('livewire.events.version-scorecard-registration-timing', ['timing' => $registrationTiming])
