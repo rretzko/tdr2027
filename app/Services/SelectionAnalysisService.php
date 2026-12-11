@@ -39,15 +39,26 @@ use Illuminate\Support\Collection;
  * line is the worst accepted total in the Voice Part: by construction the
  * cutoff that was applied, or a score between it and the next candidate.
  * Rows say which (`lineSource`).
+ *
+ * Borderline band: for each candidate on a line, the share of possible judge
+ * panels on which the line, re-drawn for the same number of places, gives
+ * them the same result (PanelSpreadService). Under BORDERLINE_HOLDS percent,
+ * their result depended on which judges heard them, so they're the ones
+ * worth a second look. Candidates appear by id only; the Scorecard looks up names, so the
+ * Close snapshot (which stores these lines) keeps none.
  */
 final class SelectionAnalysisService
 {
     /** "Near the line" is within this share of the line's own score, at least 1 point. */
     public const NEAR_RATIO = 0.03;
 
+    /** A candidate whose result holds on fewer than this percent of judge panels is borderline. */
+    public const BORDERLINE_HOLDS = 80;
+
     public function __construct(
         private readonly EnsembleCutoffService $cutoffs,
         private readonly EnsembleHistoryService $history,
+        private readonly PanelSpreadService $panelSpread,
     ) {}
 
     /**
@@ -59,7 +70,7 @@ final class SelectionAnalysisService
      *     perEnsemble: bool,
      *     higherIsBetter: bool,
      *     outcomes: array{decided: int, accepted: int, notAccepted: int, noShow: int, incomplete: int, declined: int, acceptRate: int},
-     *     lines: list<array{key: string, voicePart: array{id: int, abbr: string, name: string}, ensemble: ?array{id: int, name: string, abbreviation: ?string}, line: int, lineSource: string, near: int, pool: int, accepted: int, missed: int, acceptRate: int, closestMiss: ?int, nearAccepted: int, nearMissed: int, tiedMissed: int, acceptedMedian: ?float, missedMedian: ?float, acceptedRange: ?array{int, int}, missedRange: ?array{int, int}}>,
+     *     lines: list<array{key: string, voicePart: array{id: int, abbr: string, name: string}, ensemble: ?array{id: int, name: string, abbreviation: ?string}, line: int, lineSource: string, near: int, pool: int, accepted: int, missed: int, acceptRate: int, closestMiss: ?int, nearAccepted: int, nearMissed: int, tiedMissed: int, acceptedMedian: ?float, missedMedian: ?float, acceptedRange: ?array{int, int}, missedRange: ?array{int, int}, measured: int, borderline: list<array{candidateId: int, total: int, accepted: bool, holds: int}>}>,
      *     ensembles: list<array{id: int, name: string, accepted: int, priorYear: int, prior: ?int}>,
      * }
      */
@@ -93,6 +104,11 @@ final class SelectionAnalysisService
 
         $voiceParts = VoicePart::whereIn('id', $candidates->pluck('voice_part_id')->unique())->orderBy('sort_order')->get();
 
+        $subtotals = $this->panelSpread->subtotals(
+            $version,
+            $candidates->mapWithKeys(fn (Candidate $candidate): array => [$candidate->id => (int) $results[$candidate->id]])->all(),
+        );
+
         $lines = [];
         foreach ($voiceParts as $voicePart) {
             $inVoicePart = $candidates->where('voice_part_id', $voicePart->id)
@@ -100,7 +116,7 @@ final class SelectionAnalysisService
                 ->values();
 
             if (! $perEnsemble) {
-                $row = $this->lineRow($voicePart, null, $inVoicePart, null, $higherIsBetter);
+                $row = $this->lineRow($voicePart, null, $inVoicePart, null, $higherIsBetter, $subtotals);
                 if ($row !== null) {
                     $lines[] = $row;
                 }
@@ -110,7 +126,7 @@ final class SelectionAnalysisService
 
             foreach ($this->cutoffs->eligibleEnsembles($version, $voicePart) as $ensemble) {
                 $pool = $inVoicePart->filter(fn (array $row): bool => $this->inPool($row['candidate'], $ensemble, $perEnsembleStrategy))->values();
-                $row = $this->lineRow($voicePart, $ensemble, $pool, $storedLines->get("{$voicePart->id}:{$ensemble->id}"), $higherIsBetter);
+                $row = $this->lineRow($voicePart, $ensemble, $pool, $storedLines->get("{$voicePart->id}:{$ensemble->id}"), $higherIsBetter, $subtotals);
                 if ($row !== null) {
                     $lines[] = $row;
                 }
@@ -153,9 +169,10 @@ final class SelectionAnalysisService
 
     /**
      * @param  Collection<int, array{candidate: Candidate, total: int}>  $pool
-     * @return ?array{key: string, voicePart: array{id: int, abbr: string, name: string}, ensemble: ?array{id: int, name: string, abbreviation: ?string}, line: int, lineSource: string, near: int, pool: int, accepted: int, missed: int, acceptRate: int, closestMiss: ?int, nearAccepted: int, nearMissed: int, tiedMissed: int, acceptedMedian: ?float, missedMedian: ?float, acceptedRange: ?array{int, int}, missedRange: ?array{int, int}}
+     * @param  array<int, array{offset: int, rooms: array<int, array<int, int>>}>  $subtotals  PanelSpreadService::subtotals()
+     * @return ?array{key: string, voicePart: array{id: int, abbr: string, name: string}, ensemble: ?array{id: int, name: string, abbreviation: ?string}, line: int, lineSource: string, near: int, pool: int, accepted: int, missed: int, acceptRate: int, closestMiss: ?int, nearAccepted: int, nearMissed: int, tiedMissed: int, acceptedMedian: ?float, missedMedian: ?float, acceptedRange: ?array{int, int}, missedRange: ?array{int, int}, measured: int, borderline: list<array{candidateId: int, total: int, accepted: bool, holds: int}>}
      */
-    private function lineRow(VoicePart $voicePart, ?Ensemble $ensemble, Collection $pool, ?int $storedLine, bool $higherIsBetter): ?array
+    private function lineRow(VoicePart $voicePart, ?Ensemble $ensemble, Collection $pool, ?int $storedLine, bool $higherIsBetter, array $subtotals): ?array
     {
         $isAccepted = fn (array $row): bool => $row['candidate']->getRawOriginal('status') === CandidateStatus::Accepted->value
             && ($ensemble === null || (int) $row['candidate']->accepted_ensemble_id === $ensemble->id);
@@ -198,7 +215,38 @@ final class SelectionAnalysisService
             // Lowest and highest total on each side, for the Scorecard's range bars.
             'acceptedRange' => $accepted->isEmpty() ? null : [(int) $accepted->min(), (int) $accepted->max()],
             'missedRange' => $missed->isEmpty() ? null : [(int) $missed->min(), (int) $missed->max()],
+            // Candidates heard by more than one judge in some Room: the only
+            // ones a different panel could move.
+            'measured' => $pool->filter(fn (array $row): bool => collect($subtotals[$row['candidate']->id]['rooms'] ?? [])->contains(fn (array $judges): bool => count($judges) > 1))->count(),
+            'borderline' => $this->borderline($pool, $isAccepted, $higherIsBetter, $subtotals, crc32($voicePart->id.':'.($ensemble->id ?? 0))),
         ];
+    }
+
+    /**
+     * The line's candidates whose result held on fewer than BORDERLINE_HOLDS
+     * percent of judge panels, least stable first.
+     *
+     * @param  Collection<int, array{candidate: Candidate, total: int}>  $pool
+     * @param  \Closure(array{candidate: Candidate, total: int}): bool  $isAccepted
+     * @param  array<int, array{offset: int, rooms: array<int, array<int, int>>}>  $subtotals
+     * @return list<array{candidateId: int, total: int, accepted: bool, holds: int}>
+     */
+    private function borderline(Collection $pool, \Closure $isAccepted, bool $higherIsBetter, array $subtotals, int $seed): array
+    {
+        $totals = $pool->mapWithKeys(fn (array $row): array => [$row['candidate']->id => $row['total']])->all();
+        $accepted = $pool->mapWithKeys(fn (array $row): array => [$row['candidate']->id => $isAccepted($row)])->all();
+
+        $rows = [];
+        foreach ($this->panelSpread->holdRates($totals, $accepted, $subtotals, $higherIsBetter, $seed) as $candidateId => $rate) {
+            $holds = (int) round(100 * $rate);
+            if ($holds < self::BORDERLINE_HOLDS) {
+                $rows[] = ['candidateId' => $candidateId, 'total' => $totals[$candidateId], 'accepted' => $accepted[$candidateId], 'holds' => $holds];
+            }
+        }
+
+        usort($rows, fn (array $a, array $b): int => [$a['holds'], $a['candidateId']] <=> [$b['holds'], $b['candidateId']]);
+
+        return $rows;
     }
 
     /**
