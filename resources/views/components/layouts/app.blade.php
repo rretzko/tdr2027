@@ -167,6 +167,9 @@
                     <flux:sidebar.item icon="user-circle" :href="route('founder.impersonate')" :current="request()->routeIs('founder.impersonate')">
                         Impersonate User
                     </flux:sidebar.item>
+                    <flux:sidebar.item icon="key" :href="route('founder.reset-teacher-password')" :current="request()->routeIs('founder.reset-teacher-password')">
+                        Reset Teacher Password
+                    </flux:sidebar.item>
                     <flux:sidebar.item icon="calendar-days" :href="route('founder.event-deadlines')" :current="request()->routeIs('founder.event-deadlines')">
                         Event Deadlines
                     </flux:sidebar.item>
