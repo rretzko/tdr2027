@@ -44,6 +44,7 @@ The Version and your Room's name are at the top. Below them, in order:
 
 - **Judges** — everyone assigned to your Room, with role, school, email address, and cell phone when on file. Your own name is underlined.
 - **Room Progress** — a colored bar showing how far your whole Room has come, not just you.
+- **Work by** — choose **Student** (one candidate's whole score sheet at a time, the default) or **Category** (one category at a time). See "Working by category" in §6.
 - **Candidates** — every candidate in your Room, as a colored button for each number. This is how you move around.
 - **Recordings** — remote auditions only; appears once you select a candidate.
 - **Score** — your scoring form; appears once you select a candidate.
@@ -66,7 +67,7 @@ Candidates are grouped by voice part and listed in number order. Every judge in 
 
 Two marks can also appear on a button:
 
-- **Check mark** — **you** have finished scoring this candidate. This is the one to watch to track your own progress.
+- **Check mark** — **you** have finished scoring this candidate. This is the one to watch to track your own progress. When you work by category, it means you've finished the category you're working on.
 - **Red asterisk** — the Room's scores for this candidate are out of tolerance (see §7).
 
 A yellow button with a check mark is normal: your scores are in, and another judge's aren't yet. Everyone on the Judges card counts toward Completed.
@@ -95,8 +96,8 @@ When you select a candidate, the Recordings card shows a player (audio or video,
 A few things to know:
 
 - **Next candidate doesn't save.** Neither does selecting another number. Save first, or your unsaved choices are lost.
-- **You can't save a partial score sheet.** If any factor is blank, you'll be asked to select a score for every factor.
-- **Next candidate only moves forward.** If nothing happens, you've finished everyone further down the list. If you skipped someone earlier, select their number in the list.
+- **You can't save a partial score sheet.** If any factor is blank, you'll be asked to select a score for every factor. (When you work by category, every factor in that category.)
+- **Next candidate only moves forward.** If nothing happens, you've finished everyone further down the list. If you skipped someone earlier, select their number in the list. (When you work by category, it goes back to anyone you skipped.)
 - **You can stop and come back.** Saved scores stay saved. Log in again any time while the adjudication window is open and look for buttons without a check mark.
 
 ### Working by category
@@ -165,7 +166,9 @@ Results are decided and released later by the people running the Event. You won'
 
 **I scored the wrong candidate — can I fix it?** You can open that candidate and save the correct scores over the wrong ones, but you can't clear a score sheet back to blank. If you don't have correct scores for that candidate yet, contact your Event Manager.
 
-**I've checked off every candidate, but Room Progress isn't all green — why?** Room Progress covers all the judges in your Room. Yellow means someone else still has scores to enter.
+**I've checked off every candidate, but Room Progress isn't all green — why?** Room Progress covers all the judges in your Room. Yellow means someone else still has scores to enter. If you work by category, check that you've scored every category: your check marks show only the category you're on. Switch to **Student** to see check marks for whole score sheets.
+
+**Can I switch between Student and Category partway through?** Yes. Your saved scores are kept, and either mode picks up where you left off.
 
 **My candidate list changed. Is that a mistake?** Probably not. The list always reflects the current candidates in your Room's voice parts, so it changes if a candidate is added, withdrawn, or moved to another voice part. If the Tab Room moves a candidate to another voice part, that candidate's earlier scores are removed, so you may need to score them again. Their recordings may be removed too.
 
