@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<!--
+  Source of docs/user-guides/adjudicate-page-mockup.png (Adjudicator Guide §3).
+  Names, numbers and scores are made up. Rebuild the PNG with
+  docs/user-guides/build/mockups/render.ps1, then rebuild the guide.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adjudicate page mock-up</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; font-family: "Segoe UI", system-ui, sans-serif; color: #18181b; font-size: 9px; }
+  .page { width: 712px; border: 1px solid #d4d4d8; border-radius: 9px; padding: 11px 13px 13px; }
+  .crumb { color: #71717a; font-size: 9px; margin: 2px 0 4px; }
+  h1 { font-size: 15px; font-weight: 700; margin: 0; }
+  .sub { color: #71717a; font-size: 9px; margin: 2px 0 9px; }
+  .card { border: 1px solid #e4e4e7; border-radius: 8px; padding: 9px 11px 10px; margin-bottom: 8px; }
+  .card h2 { font-size: 11px; font-weight: 600; margin: 0 0 6px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; }
+  .hide { color: #2563eb; font-size: 9px; }
+  .judge { display: flex; gap: 8px; align-items: center; margin-bottom: 3px; }
+  .badge { background: #fef3c7; color: #92400e; border-radius: 4px; padding: 1px 6px; font-weight: 500; }
+  .muted { color: #71717a; }
+  .bar { display: flex; height: 16px; border-radius: 5px; overflow: hidden; color: #fff; font-weight: 600; font-size: 8px; }
+  .bar div { display: flex; align-items: center; justify-content: center; }
+  .legend { display: flex; gap: 12px; color: #71717a; margin-top: 5px; font-size: 8px; }
+  .sw { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 3px; vertical-align: -0.5px; }
+  .green { background: #22c55e; } .yellow { background: #eab308; } .red { background: #ef4444; } .black { background: #18181b; }
+  .workby { display: flex; align-items: center; gap: 10px; }
+  .workby h2 { margin: 0; }
+  .seg { display: inline-flex; background: #f4f4f5; border-radius: 6px; padding: 2px; }
+  .seg span { padding: 2px 9px; border-radius: 5px; color: #52525b; font-weight: 500; }
+  .seg .on { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .vp { color: #71717a; font-weight: 500; margin: 5px 0 3px; }
+  .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  .cand { border-radius: 5px; height: 20px; display: flex; align-items: center; justify-content: center; font-weight: 500; font-size: 8.5px; color: #fff; }
+  .cand.yellow { color: #000; }
+  .cand.sel { outline: 2px solid #27272a; outline-offset: 1px; }
+  .star { color: #ef4444; }
+  .keys { display: flex; gap: 12px; color: #71717a; margin-top: 7px; font-size: 8px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+  .rec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rec b { display: block; font-size: 9px; margin-bottom: 3px; }
+  .player { background: #f4f4f5; border-radius: 10px; height: 19px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 7.5px; }
+  .track { flex: 1; height: 3px; background: #a1a1aa; border-radius: 2px; }
+  fieldset { border: 1px solid #e4e4e7; border-radius: 6px; padding: 4px 8px 7px; margin: 0 0 6px; }
+  legend { font-weight: 500; padding: 0 3px; font-size: 8.5px; }
+  legend span { font-weight: 400; color: #71717a; }
+  .factors { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .factors label { display: block; margin-bottom: 2px; }
+  .select { border: 1px solid #d4d4d8; border-radius: 4px; height: 16px; display: flex; justify-content: space-between; align-items: center; padding: 0 6px; font-size: 8px; }
+  .total { font-weight: 600; margin: 4px 0 6px; }
+  .btn { display: inline-block; background: #27272a; color: #fff; border-radius: 5px; padding: 5px 10px; font-weight: 600; }
+  .ghost { margin-left: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 8px; }
+  th { font-weight: 500; padding: 3px 4px; }
+  th.cat { border-bottom: 1px solid #e4e4e7; }
+  td { text-align: center; padding: 4px; }
+  td:first-child, th:first-child { text-align: left; }
+  .sm { color: #71717a; font-weight: 400; }
+  .me td { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="crumb">All-State Chorus › Adjudicate</div>
+  <h1>Adjudicate</h1>
+  <div class="sub">2027 All-State Chorus — Soprano Room</div>
+
+  <div class="card">
+    <div class="head"><h2>Judges</h2><span class="hide">Hide</span></div>
+    <div class="judge"><span class="badge">Head Judge</span><b>Dana Whitfield</b><span class="muted">Lakeside High School</span><span class="muted">dana@example.com</span></div>
+    <div class="judge"><span class="badge">Judge 1</span><b><u>Your Name</u></b><span class="muted">Your School</span><span class="muted">you@example.com</span></div>
+    <div class="judge"><span class="badge">Judge 2</span><b>Morgan Ellery</b><span class="muted">North Valley High School</span><span class="muted">morgan@example.com</span></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Room Progress</h2><span class="hide">Hide</span></div>
+    <div class="bar"><div class="green" style="width:35%">7</div><div class="yellow" style="width:10%">2</div><div class="red" style="width:55%">11</div></div>
+    <div class="legend"><span><i class="sw green"></i>Completed (7)</span><span><i class="sw yellow"></i>Pending (2)</span><span><i class="sw red"></i>Non-adjudicated (11)</span><span><i class="sw black"></i>Error (0)</span></div>
+  </div>
+
+  <div class="card">
+    <div class="workby">
+      <h2>Work by</h2>
+      <span class="seg"><span class="on">Student</span><span>Category</span></span>
+      <span class="muted">Score every category for one candidate, then move on.</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Candidates (20)</h2>
+    <div class="vp">Soprano I</div>
+    <div class="grid">
+      <div class="cand green">930101 ✓</div><div class="cand green">930102 ✓</div><div class="cand green">930103 ✓</div><div class="cand green">930104 ✓</div>
+      <div class="cand green"><span class="star">*&nbsp;930105</span>&nbsp;✓</div><div class="cand green">930106 ✓</div><div class="cand green">930107 ✓</div>
+      <div class="cand yellow sel">930108 ✓</div><div class="cand yellow">930109</div><div class="cand red">930110</div>
+    </div>
+    <div class="vp">Soprano II</div>
+    <div class="grid">
+      <div class="cand red">930111</div><div class="cand red">930112</div><div class="cand red">930113</div><div class="cand red">930114</div><div class="cand red">930115</div>
+      <div class="cand red">930116</div><div class="cand red">930117</div><div class="cand red">930118</div><div class="cand red">930119</div><div class="cand red">930120</div>
+    </div>
+    <div class="keys"><span><span class="star">*</span> Out of tolerance</span><span>✓ You've scored this candidate</span></div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h2>Recordings — Candidate 930108</h2>
+      <div class="rec">
+        <div><b>Scales</b><div class="player">▶ 0:00 / 1:12<span class="track"></span></div></div>
+        <div><b>Solo</b><div class="player">▶ 0:00 / 2:05<span class="track"></span></div></div>
+      </div>
+    </div>
+    <div></div>
+  </div>
+
+  <div class="row">
+    <div class="card" style="margin-bottom:0">
+      <h2>Score — Candidate 930108</h2>
+      <fieldset>
+        <legend>Scales <span>— Best: 1, Worst: 9, Tolerance: 5</span></legend>
+        <div class="factors">
+          <div><label>Intonation (INT)</label><div class="select">2<span>⌄</span></div></div>
+          <div><label>Tone (TON)</label><div class="select">3<span>⌄</span></div></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Solo <span>— Best: 1, Worst: 9, Tolerance: 5</span></legend>
+        <div class="factors">
+          <div><label>Pitch (PIT)</label><div class="select">2<span>⌄</span></div></div>
+          <div><label>Rhythm (RHY)</label><div class="select">3<span>⌄</span></div></div>
+          <div><label>Musicality (MUS)</label><div class="select">2<span>⌄</span></div></div>
+        </div>
+      </fieldset>
+      <div class="total">Total: 12</div>
+      <span class="btn">Save Scores</span><span class="ghost">Next candidate</span>
+    </div>
+
+    <div class="card" style="margin-bottom:0">
+      <h2>Room Scores</h2>
+      <table>
+        <tr><th></th><th class="cat" colspan="2">Scales</th><th class="cat" colspan="3">Solo</th><th class="cat">Total</th></tr>
+        <tr class="sm"><th class="sm">Judge</th><th class="sm">INT</th><th class="sm">TON</th><th class="sm">PIT</th><th class="sm">RHY</th><th class="sm">MUS</th><th></th></tr>
+        <tr><td>Dana Whitfield</td><td>2</td><td>2</td><td>3</td><td>3</td><td>2</td><td>12</td></tr>
+        <tr class="me"><td>Your Name</td><td>2</td><td>3</td><td>2</td><td>3</td><td>2</td><td>12</td></tr>
+        <tr><td>Morgan Ellery</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>0</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+</body>
+</html>

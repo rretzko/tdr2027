@@ -21,8 +21,10 @@ enum JudgeCheckpoint: string
     public const SMALL_ROOM = 6;
 
     /**
-     * Fully-scored candidates at which each checkpoint is due, for a roster
-     * of $total. A checkpoint whose count matches a later one's is dropped
+     * Pieces of work done at which each checkpoint is due, out of $total:
+     * fully-scored candidates out of the roster when a judge works by
+     * student, candidate-category pairs out of candidates × categories when
+     * they work by category (Adjudicate::progress()). A checkpoint whose count matches a later one's is dropped
      * (the later one wins), as is one at 0 or at the whole roster: finishing
      * the roster gets a thank-you instead of a survey.
      *
@@ -57,6 +59,26 @@ enum JudgeCheckpoint: string
         $checkpoint = array_search($completed, self::thresholds($total), true);
 
         return $checkpoint === false ? null : self::from($checkpoint);
+    }
+
+    /**
+     * The latest checkpoint a save passed, moving the count from $before to
+     * $after. Unlike reachedAt(), a save that jumps over a threshold still
+     * counts: on the Adjudicate page one save normally adds one, but a
+     * judge who switches between working by student and by category can
+     * finish several pieces of work in one save.
+     */
+    public static function crossedBetween(int $before, int $after, int $total): ?self
+    {
+        $crossed = null;
+
+        foreach (self::thresholds($total) as $checkpoint => $count) {
+            if ($count > $before && $count <= $after) {
+                $crossed = self::from($checkpoint);
+            }
+        }
+
+        return $crossed;
     }
 
     public function label(): string

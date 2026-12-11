@@ -26,3 +26,7 @@ Guides: `event-manager`, `teacher`, `student`, `adjudicator`.
   nested items, `1. ` lists, tables, `![alt](file.png)` images, and
   `**Page: X** (\`route\`)` page chips. Anything else needs a change to
   `convert()`.
+- `mockups/adjudicate-page.html` is the source of `adjudicate-page-mockup.png`
+  (Adjudicator Guide §3). Edit it, run `mockups/render.ps1` from PowerShell,
+  then rebuild the guide. The guide's print CSS draws it at 88% width so its
+  caption stays on the same page.

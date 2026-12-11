@@ -265,8 +265,9 @@ Check that every Room has its score categories, voice parts, and judges. A Room 
 - **Room Progress** — how many candidates are Completed, Pending, Non-adjudicated, or in Error.
 - **Candidates** — candidate numbers only, with no names or schools, grouped by voice part. Red means no scores yet, yellow some, green every judge has scored, and black more scores than the rubric calls for. A check mark means that judge has finished the candidate; a red asterisk means out of tolerance.
 - **Recordings** — remote auditions only: the candidate's approved recordings that match the Room's score categories.
-- **Score** — one score for every factor. A partial score sheet can't be saved.
-- **Room Scores** — every judge's scores for a candidate. It stays hidden until the judge has saved their own.
+- **Work by** — each judge chooses **Student** (a candidate's whole score sheet at a time, the default) or **Category** (one category, such as Scales, for every candidate in a voice part, then the next). It's the judge's own choice and they can switch at any time. Saved scores are kept either way.
+- **Score** — one score for every factor. A partial score sheet can't be saved. A judge working by category saves one category at a time, and must score every factor in it.
+- **Room Scores** — every judge's scores for a candidate. A judge sees other judges' scores only for the categories they've saved themselves for that candidate.
 
 Judges can change their scores as often as they like while the window is open. There's no final Submit button; scores count as soon as they're saved.
 
@@ -276,7 +277,7 @@ Tolerance compares each judge's total across the Room's whole rubric, using scor
 
 ### Judge check-ins
 
-When **Judge check-ins** is on (Configure → General, §6), judges get a short thank-you and up to three optional questions after a save at one-third, two-thirds, and one candidate to go. Small Rooms may see fewer. Answers appear on the Scorecard once three judges have answered, combined and never by judge.
+When **Judge check-ins** is on (Configure → General, §6), judges get a short thank-you and up to three optional questions after a save at one-third, two-thirds, and one candidate to go. Small Rooms may see fewer. For a judge working by category, progress counts each category scored for each candidate, so the check-ins come at about the same share of the work. Answers appear on the Scorecard once three judges have answered, combined and never by judge.
 
 ### Following progress
 
@@ -287,6 +288,8 @@ Open **Scorecard** from the Event overview page (§5) and choose the **Adjudicat
 - **Judges scoring their own students** — judges with students they teach, or from a school where they teach, in their Room. The Adjudicate page can't warn judges about this, so check it early.
 - **Rooms** — each judge's progress and pace. Where playback is tracked, you'll also see scores saved before a recording finished.
 - **Judge check-ins** — response rate and combined answers.
+
+Progress counts whole score sheets. A judge working by category finishes few sheets until they reach their last category, so their progress can sit near 0% while they're busy. Their pace is still estimated per whole sheet, and they aren't listed as barely started while they're working.
 
 Your Tab Room Manager can't open the Scorecard; they follow progress on Adjudication Tracking (§14).
 
@@ -311,7 +314,7 @@ Search a Candidate by id or last name, then enter or correct any judge's scores 
 
 ### Adjudication Tracking
 
-Read-only progress dashboards: an overall completion bar, a Red/Amber/Green status per room (red = not started or has an error, amber = in progress, green = every candidate completed), and a per-candidate badge grid with a judge-by-judge score breakdown on hover. Auto-refreshes roughly every 10 seconds while open.
+Read-only progress dashboards: an overall completion bar, a Red/Amber/Green status per room (red = not started or has an error, amber = in progress, green = every candidate completed), and a per-candidate badge grid with a judge-by-judge score breakdown on hover. Auto-refreshes roughly every 10 seconds while open. Judges working by category leave many candidates Pending (yellow) until they score their last category; that's expected.
 
 ### Ensemble Cut-offs
 
@@ -416,6 +419,8 @@ You won't personally do most registration-phase work — that's the teacher's an
 - **A judge can't see the Adjudicate button.** They must be assigned to a Room, the Version must be Active, the Adjudication window must be open, and they can't be a currently enrolled student (§13).
 
 - **A Room never turns green.** Everyone in its judge list must score every candidate. Look for a judge who hasn't finished, or a monitor who was listed but isn't scoring (§10).
+
+- **Lots of yellow, or a judge stuck near 0%, while judges are clearly working.** Judges who work by category score every candidate's first category before any score sheet is complete (§13). Progress jumps once they reach their last category.
 
 - **I need to replace a judge partway through.** Removing the original judge deletes the scores they've saved, after a warning (§10). Add the new judge and decide what should happen to the original scores before you remove anyone.
 

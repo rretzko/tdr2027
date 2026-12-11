@@ -67,15 +67,66 @@
         </div>
     </flux:card>
 
+    {{-- Work by: Student (every category for one candidate) or Category (one category at a time, through each voice part) --}}
+    @if ($hasRubric && $candidates->isNotEmpty())
+        <flux:card class="mb-4">
+            <div class="flex flex-wrap items-center gap-3">
+                <flux:heading size="lg">Work by</flux:heading>
+                <flux:radio.group wire:model.live="mode" variant="segmented" size="sm">
+                    <flux:radio value="student" label="Student" />
+                    <flux:radio value="category" label="Category" />
+                </flux:radio.group>
+                <flux:text size="sm" class="text-zinc-500">
+                    {{ $isCategoryMode ? 'Score one category for every candidate in a voice part, then move on.' : 'Score every category for one candidate, then move on.' }}
+                </flux:text>
+            </div>
+
+            @if ($isCategoryMode && $segments !== [])
+                <div class="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($segments as $segment)
+                        @php
+                            $isActive = $activeSegment !== null && $segment['key'] === $activeSegment['key'];
+                            $isDone = $segment['done'] === $segment['total'];
+                        @endphp
+                        <button
+                            type="button"
+                            wire:key="segment-{{ $segment['key'] }}"
+                            wire:click="selectSegment({{ $segment['category']->id }}, {{ $segment['voicePart']->id }})"
+                            @class([
+                                'flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-left text-sm',
+                                'border-zinc-800 bg-zinc-100 font-semibold dark:border-white dark:bg-zinc-700' => $isActive,
+                                'border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700' => ! $isActive,
+                            ])
+                        >
+                            <span>{{ $segment['category']->description }} · {{ $segment['voicePart']->name }}</span>
+                            <span @class(['inline-flex items-center gap-1 tabular-nums', 'text-green-600 dark:text-green-400' => $isDone, 'text-zinc-500' => ! $isDone])>
+                                @if ($isDone)
+                                    <flux:icon.check variant="micro" />
+                                @endif
+                                {{ $segment['done'] }} / {{ $segment['total'] }}
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+        </flux:card>
+    @endif
+
     {{-- 2.a Roster of Candidates --}}
     <flux:card class="mb-4">
-        <flux:heading size="lg" class="mb-2">Candidates ({{ $candidates->count() }})</flux:heading>
+        <flux:heading size="lg" class="mb-2">
+            @if ($activeSegment)
+                {{ $activeSegment['category']->description }} · {{ $activeSegment['voicePart']->name }} ({{ $rosterCandidates->count() }})
+            @else
+                Candidates ({{ $candidates->count() }})
+            @endif
+        </flux:heading>
 
         @if ($candidates->isEmpty())
             <flux:text size="sm" class="text-zinc-500">No registered candidates in this room's voice part(s) yet.</flux:text>
         @else
             @php $currentVoicePartId = null; @endphp
-            @foreach ($candidates as $candidate)
+            @foreach ($rosterCandidates as $candidate)
                 @if ($candidate->voice_part_id !== $currentVoicePartId)
                     @php $currentVoicePartId = $candidate->voice_part_id; @endphp
                     <flux:text size="sm" class="font-medium text-zinc-500 mt-3 mb-1">{{ $candidate->voicePart->name }}</flux:text>
@@ -103,10 +154,24 @@
 
             <div class="flex flex-wrap gap-3 mt-3 pt-2 border-t border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500">
                 <span><span class="text-red-500 font-bold">*</span> Out of tolerance</span>
-                <span class="inline-flex items-center gap-1"><flux:icon.check variant="micro" /> You've scored this candidate</span>
+                <span class="inline-flex items-center gap-1"><flux:icon.check variant="micro" /> {{ $activeSegment ? "You've scored this category for this candidate" : "You've scored this candidate" }}</span>
             </div>
         @endif
     </flux:card>
+
+    @if ($segmentNotice)
+        <flux:callout variant="secondary" icon="arrow-right" class="mb-4" :heading="$segmentNotice">
+            <flux:callout.text>The pieces can differ by voice part, so check what you're listening for.</flux:callout.text>
+        </flux:callout>
+    @endif
+
+    @if ($nextSegment)
+        <flux:callout variant="success" icon="check-circle" class="mb-4" :heading="$activeSegment['category']->description.' · '.$activeSegment['voicePart']->name.' is done.'">
+            <x-slot name="actions">
+                <flux:button size="sm" wire:click="selectSegment({{ $nextSegment['category']->id }}, {{ $nextSegment['voicePart']->id }})">Start {{ $nextSegment['category']->description }} · {{ $nextSegment['voicePart']->name }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     @if ($selectedCandidate)
         {{-- 3. Optional Recordings Section --}}
@@ -144,7 +209,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {{-- 4. Adjudication form --}}
             <flux:card>
-                <flux:heading size="lg" class="mb-2">Score — Candidate {{ $selectedCandidate->id }}</flux:heading>
+                <flux:heading size="lg" class="mb-2">Score — Candidate {{ $selectedCandidate->id }}@if ($activeSegment) · {{ $activeSegment['category']->description }}@endif</flux:heading>
 
                 @unless ($hasRubric)
                     <flux:text size="sm" class="text-zinc-500">Scoring is unavailable until this room has a rubric.</flux:text>
@@ -153,16 +218,16 @@
                     wire:submit="save"
                     x-data="{
                         scores: @entangle('scores'),
-                        multipliers: {{ \Illuminate\Support\Js::from($rubric->flatMap(fn ($category) => $category->scoreFactors)->pluck('multiplier', 'id')) }},
+                        multipliers: {{ \Illuminate\Support\Js::from($scoreRubric->flatMap(fn ($category) => $category->scoreFactors)->pluck('multiplier', 'id')) }},
                         get total() {
-                            let entries = Object.entries(this.scores).filter(([, v]) => v !== '' && v !== null && v !== undefined);
+                            let entries = Object.entries(this.scores).filter(([factorId, v]) => factorId in this.multipliers && v !== '' && v !== null && v !== undefined);
                             if (entries.length === 0) return '--';
                             return entries.reduce((sum, [factorId, value]) => sum + (Number(value) * Number(this.multipliers[factorId] ?? 1)), 0);
                         }
                     }"
                     class="space-y-4"
                 >
-                    @foreach ($rubric as $category)
+                    @foreach ($scoreRubric as $category)
                         <fieldset class="border border-zinc-200 dark:border-zinc-700 rounded-md p-3">
                             @php $legendFactor = $category->scoreFactors->first(); @endphp
                             <legend class="px-1 text-sm font-medium">
@@ -192,7 +257,7 @@
 
                     @if ($errors->any())
                         <flux:callout variant="danger" icon="exclamation-triangle">
-                            <flux:callout.text>{{ $errors->first('judging_ended') ?: 'Select a score for every factor before saving.' }}</flux:callout.text>
+                            <flux:callout.text>{{ $errors->first('judging_ended') ?: ($activeSegment ? 'Select a score for every '.$activeSegment['category']->description.' factor before saving.' : 'Select a score for every factor before saving.') }}</flux:callout.text>
                         </flux:callout>
                     @endif
 
@@ -221,14 +286,14 @@
                             <thead>
                                 <tr>
                                     <th class="text-left px-2 py-1"></th>
-                                    @foreach ($rubric as $category)
+                                    @foreach ($roomScoresRubric as $category)
                                         <th colspan="{{ $category->scoreFactors->count() }}" class="px-2 py-1 text-center border-b border-zinc-200 dark:border-zinc-700">{{ $category->description }}</th>
                                     @endforeach
                                     <th class="px-2 py-1 text-center border-b border-zinc-200 dark:border-zinc-700">Total</th>
                                 </tr>
                                 <tr>
                                     <th class="text-left px-2 py-1">Judge</th>
-                                    @foreach ($rubric as $category)
+                                    @foreach ($roomScoresRubric as $category)
                                         @foreach ($category->scoreFactors as $factor)
                                             <th class="px-2 py-1 text-center text-xs text-zinc-500">{{ $factor->abbreviation }}</th>
                                         @endforeach
@@ -244,7 +309,7 @@
                                     @endphp
                                     <tr class="{{ $rowJudge->id === $roomJudge->id ? 'font-semibold' : '' }}">
                                         <td class="px-2 py-1">{{ $rowJudge->user->name }}</td>
-                                        @foreach ($rubric as $category)
+                                        @foreach ($roomScoresRubric as $category)
                                             @foreach ($category->scoreFactors as $factor)
                                                 @php
                                                     $cell = $judgeScores->get($factor->id);
@@ -259,6 +324,10 @@
                             </tbody>
                         </table>
                     </div>
+
+                    @if ($unsavedCategories->isNotEmpty())
+                        <flux:text size="sm" class="mt-2 text-zinc-500">Score {{ $unsavedCategories->pluck('description')->join(', ', ' and ') }} to see the Room's scores for {{ $unsavedCategories->count() === 1 ? 'it' : 'them' }}.</flux:text>
+                    @endif
                 </flux:card>
             @endif
         </div>
