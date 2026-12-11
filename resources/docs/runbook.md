@@ -566,6 +566,7 @@ user, so "by" in history means "account used".
 | "err" in Tab Room reports, or results missing | Candidate status counts: still Registered means undecided | Reopen, Finalize cut-offs, Close again |
 | Ensemble CSVs missing after Close | Reports → Downloads | Regenerate |
 | Teacher cell missing on the Ensemble Participation report (page, PDF or CSV) | Version settings → Other → **Teacher Cell** checkbox; the teacher's account cell phone | Tick the checkbox, or have the teacher add a cell. When on, it shows under the teacher's email (CSV: Teacher Cell column) |
+| A judge's progress looks stuck at 0% on the Scorecard, or lots of yellow in the Tab Room | The judge is working by category on the Adjudicate page (`adjudication_events.score_category_id` set on their recent opens). Full sheets only count once their last category is in | Nothing to fix. Room Progress fills in as they reach their last category |
 | Analytics snapshot missing | Version closed before the feature existed | `analytics:snapshot <version>` |
 | Analytics report PDF shows "—" under **Time on task** in How the judges scored | The Version's snapshot was captured before 2026-12-09, when time on task was added | `analytics:snapshot <version>`. It replaces the snapshot and keeps its as-of date. v93 was re-run on 2026-12-09 |
 | Pitch files missing | S3 versioning | Restore by removing the delete marker |

@@ -22,6 +22,7 @@ use App\Models\VersionRoom;
 use App\Support\Adjudication\JudgeSave;
 use App\Support\Adjudication\ListeningEstimate;
 use App\Support\Adjudication\PlaybackEvent;
+use App\Support\Adjudication\SaveEvent;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,15 @@ use Illuminate\Support\Facades\DB;
  * the gap between a judge's consecutive save events approximates the time
  * spent on a Candidate. A gap longer than SITTING_BREAK_SECONDS starts a new
  * sitting; only in-sitting gaps feed the pace.
+ *
+ * A judge working by category on the Adjudicate page saves one category at
+ * a time, so a sheet is built from several saves (JudgeSave::$saves). Pace
+ * and sittings use every save, with each gap scaled up to a whole sheet
+ * (gap × factors in the rubric / factors in that save), and listening is
+ * measured per save against that save's recordings only. Working by
+ * student there is one save per sheet, so the numbers are unchanged.
+ * Progress still counts full sheets, so a judge working by category shows
+ * few completed until their last category.
  */
 final class AdjudicationProgressService
 {
@@ -77,6 +87,9 @@ final class AdjudicationProgressService
     /** In-sitting gaps needed before a judge's own pace is trusted over the Version's. */
     private const MIN_PACE_SAMPLES = 3;
 
+    /** Categories first saved this close together came from one Save Scores. */
+    private const SAME_SAVE_SECONDS = 5;
+
     public function __construct(private AdjudicationService $adjudication) {}
 
     /**
@@ -102,7 +115,7 @@ final class AdjudicationProgressService
             ->get();
 
         $pairs = $this->savePairs($version);
-        $versionPace = $this->medianPace($pairs);
+        $versionPace = $this->medianPace($pairs, $this->judgeFactorCounts($rooms));
         $rateSince = $this->rateSince($window, $now);
         $playback = $this->playbackEvents($version, $pairs);
         $factorScores = $this->factorScores($version);
@@ -238,6 +251,8 @@ final class AdjudicationProgressService
      */
     private function savePairs(Version $version): Collection
     {
+        $saves = $this->saveEvents($version);
+
         return Score::where('version_id', $version->id)
             ->select(
                 'judge_id',
@@ -257,14 +272,106 @@ final class AdjudicationProgressService
                 firstAt: Carbon::parse($row->first_at),
                 lastAt: Carbon::parse($row->last_at),
                 total: (int) $row->total,
+                saves: $saves[$row->judge_id.':'.$row->candidate_id] ?? [],
             ));
+    }
+
+    /**
+     * Each (judge, candidate) sheet's separate saves, keyed "judgeId:candidateId":
+     * the first save time of each category, with categories first saved
+     * within SAME_SAVE_SECONDS of each other merged into one save.
+     *
+     * @return array<string, list<SaveEvent>>
+     */
+    private function saveEvents(Version $version): array
+    {
+        $rows = Score::where('version_id', $version->id)
+            ->select('judge_id', 'candidate_id', 'score_category_id', DB::raw('count(*) as cnt'), DB::raw('min(created_at) as first_at'))
+            ->groupBy('judge_id', 'candidate_id', 'score_category_id')
+            ->toBase()
+            ->get();
+
+        // key => list of [at, factors, category id]
+        $byPair = [];
+        foreach ($rows as $row) {
+            $at = strtotime((string) $row->first_at);
+            if ($at === false) {
+                continue;
+            }
+            $byPair[$row->judge_id.':'.$row->candidate_id][] = [$at, (int) $row->cnt, (int) $row->score_category_id];
+        }
+
+        $events = [];
+        foreach ($byPair as $key => $categories) {
+            usort($categories, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+
+            $merged = [];
+            foreach ($categories as [$at, $factors, $categoryId]) {
+                $last = count($merged) - 1;
+                if ($last >= 0 && $at - $merged[$last]['last'] <= self::SAME_SAVE_SECONDS) {
+                    $merged[$last]['factors'] += $factors;
+                    $merged[$last]['categoryIds'][] = $categoryId;
+                    $merged[$last]['last'] = $at;
+                } else {
+                    $merged[] = ['at' => $at, 'last' => $at, 'factors' => $factors, 'categoryIds' => [$categoryId]];
+                }
+            }
+
+            $events[$key] = array_map(fn (array $save): SaveEvent => new SaveEvent($save['at'], $save['factors'], $save['categoryIds']), $merged);
+        }
+
+        return $events;
+    }
+
+    /**
+     * judge id => their Room's rubric size in factors.
+     *
+     * @param  Collection<int, VersionRoom>  $rooms
+     * @return array<int, int>
+     */
+    private function judgeFactorCounts(Collection $rooms): array
+    {
+        $counts = [];
+        foreach ($rooms as $room) {
+            $factorCount = (int) $room->scoreCategories->sum(fn (ScoreCategory $category): int => $category->scoreFactors->count());
+            foreach ($room->roomJudges as $judge) {
+                $counts[(int) $judge->id] = $factorCount;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Gaps between a judge's consecutive saves, as [raw seconds, seconds
+     * scaled to a whole sheet]. The raw gap decides whether it's a break
+     * between sittings; the scaled one feeds the pace.
+     *
+     * @param  Collection<int, JudgeSave>  $pairs  one judge's sheets
+     * @return Collection<int, array{0: int, 1: int}>
+     */
+    private function saveGaps(Collection $pairs, int $factorCount): Collection
+    {
+        $saves = $pairs
+            ->flatMap(fn (JudgeSave $pair): array => $pair->saves !== [] ? $pair->saves : [new SaveEvent($pair->firstAt->getTimestamp(), $pair->factorsEntered, [])])
+            ->sortBy('at')
+            ->values();
+
+        return $saves->sliding(2)->map(function (Collection $pair) use ($factorCount): array {
+            $gap = $pair->last()->at - $pair->first()->at;
+            $factors = $pair->last()->factors;
+            $scaled = $factorCount > 0 && $factors > 0 && $factors < $factorCount ? (int) round($gap * $factorCount / $factors) : $gap;
+
+            return [$gap, $scaled];
+        })->values();
     }
 
     /**
      * The Version's tracked Adjudicate-page activity, keyed "judgeId:candidateId".
      *
-     * Only events up to a judge's first save on a Candidate can affect how
-     * much they heard before scoring, so everything else — replays after
+     * Only events up to a judge's first save on a Candidate (of each
+     * category, working by category) can affect how much they heard before
+     * scoring, so everything else — replays after
      * saving, review passes, Candidates not yet scored — is skipped before
      * any object is built. That filter runs here rather than as a SQL join
      * against scores: without an index on (room_judge_id, candidate_id,
@@ -280,7 +387,7 @@ final class AdjudicationProgressService
     {
         $firstSaves = [];
         foreach ($pairs as $pair) {
-            $firstSaves[$pair->judgeId.':'.$pair->candidateId] = $pair->firstAt->getTimestamp();
+            $firstSaves[$pair->judgeId.':'.$pair->candidateId] = $pair->lastSaveAt();
         }
 
         if ($firstSaves === []) {
@@ -359,15 +466,15 @@ final class AdjudicationProgressService
         // would query it again for every Room.
         $factorCount = (int) $room->scoreCategories->sum(fn (ScoreCategory $category): int => $category->scoreFactors->count());
         $categoryNames = $room->scoreCategories
-            ->mapWithKeys(fn (ScoreCategory $category): array => [strtolower(trim($category->description)) => true])
+            ->mapWithKeys(fn (ScoreCategory $category): array => [strtolower(trim($category->description)) => (int) $category->id])
             ->all();
 
-        // recording id => length, for this Room's recordings of each Candidate.
+        // candidate id => category id => recording id => length, for this Room's recordings of each Candidate.
         $durations = [];
         foreach ($candidateIds->keys() as $candidateId) {
             foreach ($recordingLengths[$candidateId] ?? [] as $recording) {
                 if (isset($categoryNames[$recording['type']])) {
-                    $durations[$candidateId][$recording['id']] = $recording['seconds'];
+                    $durations[$candidateId][$categoryNames[$recording['type']]][$recording['id']] = $recording['seconds'];
                 }
             }
         }
@@ -453,7 +560,7 @@ final class AdjudicationProgressService
     /**
      * @param  Collection<int, JudgeSave>  $pairs
      * @param  array<string, list<PlaybackEvent>>  $playback
-     * @param  array<int, array<int, int>>  $durations
+     * @param  array<int, array<int, array<int, int>>>  $durations  candidate id => category id => recording id => length
      * @return array<string, mixed>
      */
     private function judgeRow(RoomJudge $judge, Collection $pairs, int $candidateCount, int $factorCount, ?int $versionPace, Carbon $now, ?Carbon $rateSince, array $playback, array $durations): array
@@ -466,12 +573,16 @@ final class AdjudicationProgressService
 
         $completedPairs = $factorCount === 0 ? collect() : $pairs->filter(fn (JudgeSave $pair): bool => $pair->factorsEntered >= $factorCount);
         $completed = $completedPairs->count();
+        // Share of the rubric entered across the roster, so a judge working
+        // by category — few full sheets until their last category — isn't
+        // taken for one who has only sampled the Room.
+        $entered = (int) $pairs->sum(fn (JudgeSave $pair): int => min($pair->factorsEntered, $factorCount));
         $partial = $pairs->count() - $completed;
 
         $saves = $pairs->pluck('firstAt')->sort()->values();
-        $gaps = $this->gaps($saves);
-        $inSitting = $gaps->filter(fn (int $gap): bool => $gap <= self::SITTING_BREAK_SECONDS)->values();
-        $sittings = $saves->isEmpty() ? 0 : $gaps->filter(fn (int $gap): bool => $gap > self::SITTING_BREAK_SECONDS)->count() + 1;
+        $gaps = $this->saveGaps($pairs, $factorCount);
+        $inSitting = $gaps->filter(fn (array $gap): bool => $gap[0] <= self::SITTING_BREAK_SECONDS)->map(fn (array $gap): int => $gap[1])->values();
+        $sittings = $saves->isEmpty() ? 0 : $gaps->filter(fn (array $gap): bool => $gap[0] > self::SITTING_BREAK_SECONDS)->count() + 1;
 
         $ownPace = $inSitting->count() >= self::MIN_PACE_SAMPLES ? $this->median($inSitting->all()) : null;
         $pace = $ownPace ?? $versionPace;
@@ -483,7 +594,7 @@ final class AdjudicationProgressService
             $candidateCount === 0 => 'no_candidates',
             $remaining === 0 => 'complete',
             $pairs->isEmpty() => 'not_started',
-            $completed < $candidateCount * self::JUST_STARTED_RATIO => 'just_started',
+            $entered < $candidateCount * $factorCount * self::JUST_STARTED_RATIO => 'just_started',
             default => 'in_progress',
         };
 
@@ -495,12 +606,11 @@ final class AdjudicationProgressService
         // working through their Room, not stuck — don't nudge them yet.
         $recentlyActive = $lastActivity instanceof Carbon && $lastActivity->gte($now->copy()->subHours(self::RECENT_HOURS));
 
+        // One measure per save, against that save's recordings only, so a
+        // judge working by category isn't counted as stopping the Solo
+        // early when they saved Scales.
         $heard = $pairs
-            ->map(fn (JudgeSave $pair): ?float => ListeningEstimate::heardRatio(
-                $playback[$judge->id.':'.$pair->candidateId] ?? [],
-                $pair->firstAt,
-                $durations[$pair->candidateId] ?? [],
-            ))
+            ->flatMap(fn (JudgeSave $pair): array => $this->heardPerSave($pair, $playback[$judge->id.':'.$pair->candidateId] ?? [], $durations[$pair->candidateId] ?? []))
             ->filter(fn (?float $ratio): bool => $ratio !== null)
             ->values();
 
@@ -620,16 +730,44 @@ final class AdjudicationProgressService
     }
 
     /**
+     * @param  list<PlaybackEvent>  $events
+     * @param  array<int, array<int, int>>  $durations  category id => recording id => length
+     * @return list<?float>
+     */
+    private function heardPerSave(JudgeSave $pair, array $events, array $durations): array
+    {
+        if ($pair->saves === []) {
+            $all = $durations === [] ? [] : array_replace(...array_values($durations));
+
+            return [ListeningEstimate::heardRatio($events, $pair->firstAt, $all)];
+        }
+
+        $ratios = [];
+        foreach ($pair->saves as $save) {
+            $lengths = [];
+            foreach ($save->categoryIds as $categoryId) {
+                $lengths += $durations[$categoryId] ?? [];
+            }
+
+            $ratios[] = ListeningEstimate::heardRatio($events, Carbon::createFromTimestamp($save->at), $lengths);
+        }
+
+        return $ratios;
+    }
+
+    /**
      * Median in-sitting gap across every judge in the Version — the fallback
      * pace for judges who haven't scored enough to have their own.
      *
      * @param  Collection<int, JudgeSave>  $pairs
+     * @param  array<int, int>  $factorCounts  judge id => Room rubric size
      */
-    private function medianPace(Collection $pairs): ?int
+    private function medianPace(Collection $pairs, array $factorCounts): ?int
     {
         $gaps = $pairs->groupBy('judgeId')
-            ->flatMap(fn (Collection $judgePairs): Collection => $this->gaps($judgePairs->pluck('firstAt')->sort()->values()))
-            ->filter(fn (int $gap): bool => $gap <= self::SITTING_BREAK_SECONDS)
+            ->flatMap(fn (Collection $judgePairs, int $judgeId): Collection => $this->saveGaps($judgePairs, $factorCounts[$judgeId] ?? 0))
+            ->filter(fn (array $gap): bool => $gap[0] <= self::SITTING_BREAK_SECONDS)
+            ->map(fn (array $gap): int => $gap[1])
             ->values();
 
         return $gaps->count() >= self::MIN_PACE_SAMPLES ? $this->median($gaps->all()) : null;
@@ -673,15 +811,6 @@ final class AdjudicationProgressService
         }
 
         return $rows;
-    }
-
-    /**
-     * @param  Collection<int, Carbon>  $saves  ascending
-     * @return Collection<int, int> seconds between consecutive saves
-     */
-    private function gaps(Collection $saves): Collection
-    {
-        return $saves->sliding(2)->map(fn (Collection $pair): int => (int) $pair->first()->diffInSeconds($pair->last()))->values();
     }
 
     /**

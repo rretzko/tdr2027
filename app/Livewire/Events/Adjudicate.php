@@ -22,10 +22,12 @@ use App\Models\RoomJudge;
 use App\Models\ScoreCategory;
 use App\Models\Version;
 use App\Models\VersionDate;
+use App\Models\VoicePart;
 use App\Services\AdjudicationService;
 use App\Services\VersionRoleAssignmentService;
 use Flux\Flux;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -37,12 +39,37 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class Adjudicate extends Component
 {
+    public const MODE_STUDENT = 'student';
+
+    public const MODE_CATEGORY = 'category';
+
     public Version $version;
 
     public RoomJudge $roomJudge;
 
     #[Url]
     public ?int $selectedCandidateId = null;
+
+    /**
+     * 'student' (every category for one candidate, then the next — the
+     * default) or 'category' (one category for every candidate in a voice
+     * part, then the next segment). The judge's choice, kept in the URL so
+     * a reload keeps their place. Scores are stored per factor, so switching
+     * partway through is safe.
+     */
+    #[Url]
+    public string $mode = self::MODE_STUDENT;
+
+    /** Category mode: the active segment's score category. */
+    #[Url]
+    public ?int $categoryId = null;
+
+    /** Category mode: the active segment's voice part. */
+    #[Url]
+    public ?int $voicePartId = null;
+
+    /** Category mode: "Now Bass II: Solo", shown once after Next candidate crosses into a new segment. */
+    public ?string $segmentNotice = null;
 
     /**
      * [score_factor_id => score]. Only ever populated for factors the judge
@@ -91,16 +118,111 @@ class Adjudicate extends Component
             ->where('user_id', Auth::id())
             ->firstOrFail();
 
+        if (! in_array($this->mode, [self::MODE_STUDENT, self::MODE_CATEGORY], true)) {
+            $this->mode = self::MODE_STUDENT;
+        }
+
+        $candidate = null;
+
         if ($this->selectedCandidateId !== null) {
             $candidate = $adjudication->candidatesForRoom($this->roomJudge->room)->firstWhere('id', $this->selectedCandidateId);
 
             if ($candidate === null) {
                 $this->selectedCandidateId = null;
-            } else {
-                $this->scores = $adjudication->existingScoresFor($this->roomJudge, $candidate);
-                $this->logCandidateOpened($candidate, $adjudication);
             }
         }
+
+        if ($this->isCategoryMode()) {
+            // A candidate in the URL decides the voice part, so the roster
+            // on screen always includes them.
+            if ($candidate !== null) {
+                $this->voicePartId = $candidate->voice_part_id;
+            }
+
+            $this->resolveSegment($adjudication);
+        } else {
+            $this->categoryId = null;
+            $this->voicePartId = null;
+        }
+
+        if ($candidate !== null) {
+            $this->scores = $adjudication->existingScoresFor($this->roomJudge, $candidate);
+            $this->logCandidateOpened($candidate, $adjudication);
+        }
+    }
+
+    /**
+     * Work by Student or by Category. The candidate on screen stays open;
+     * in Category mode the segment follows their voice part.
+     */
+    public function setMode(string $mode, AdjudicationService $adjudication): void
+    {
+        if ($mode === $this->mode) {
+            return;
+        }
+
+        $this->mode = $mode;
+        $this->applyMode($adjudication);
+    }
+
+    /** The Work by switch is bound to $mode directly. */
+    public function updatedMode(): void
+    {
+        $this->applyMode(app(AdjudicationService::class));
+    }
+
+    private function applyMode(AdjudicationService $adjudication): void
+    {
+        $mode = $this->mode;
+
+        if (! in_array($mode, [self::MODE_STUDENT, self::MODE_CATEGORY], true)) {
+            $this->mode = $mode = self::MODE_STUDENT;
+        }
+
+        $this->segmentNotice = null;
+        $this->resetValidation();
+
+        if ($mode === self::MODE_STUDENT) {
+            $this->categoryId = null;
+            $this->voicePartId = null;
+
+            return;
+        }
+
+        $candidate = $this->selectedCandidateId !== null
+            ? $adjudication->candidatesForRoom($this->roomJudge->room)->firstWhere('id', $this->selectedCandidateId)
+            : null;
+
+        $this->categoryId = null;
+        $this->voicePartId = $candidate?->voice_part_id;
+        $this->resolveSegment($adjudication);
+    }
+
+    /**
+     * Category mode: make a segment active and open its first candidate this
+     * judge hasn't scored for that category (or its first candidate, if the
+     * segment is finished).
+     */
+    public function selectSegment(int $categoryId, int $voicePartId, AdjudicationService $adjudication): void
+    {
+        if (! $this->isCategoryMode()) {
+            return;
+        }
+
+        $segment = collect($adjudication->categorySegments($this->roomJudge))
+            ->first(fn (array $segment): bool => $segment['category']->id === $categoryId && $segment['voicePart']->id === $voicePartId);
+
+        if ($segment === null) {
+            return;
+        }
+
+        $this->categoryId = $categoryId;
+        $this->voicePartId = $voicePartId;
+
+        $completion = $adjudication->categoryCompletionFor($this->roomJudge, collect($segment['candidateIds']), $segment['category']);
+        $next = collect($segment['candidateIds'])->first(fn (int $id): bool => ! ($completion[$id] ?? false)) ?? $segment['candidateIds'][0];
+
+        $this->selectCandidate($next, $adjudication);
     }
 
     public function selectCandidate(int $candidateId, AdjudicationService $adjudication): void
@@ -109,7 +231,13 @@ class Adjudicate extends Component
 
         abort_unless($candidate !== null, 404);
 
+        if ($this->isCategoryMode() && $candidate->voice_part_id !== $this->voicePartId) {
+            $this->voicePartId = $candidate->voice_part_id;
+            $this->resolveSegment($adjudication);
+        }
+
         $this->selectedCandidateId = $candidateId;
+        $this->segmentNotice = null;
         $this->resetValidation();
         $this->scores = $adjudication->existingScoresFor($this->roomJudge, $candidate);
         $this->logCandidateOpened($candidate, $adjudication);
@@ -130,8 +258,14 @@ class Adjudicate extends Component
 
         abort_unless($candidate !== null, 404);
 
-        $factors = $adjudication->roomRubric($this->roomJudge->room)
-            ->flatMap(fn (ScoreCategory $category) => $category->scoreFactors);
+        $rubric = $adjudication->roomRubric($this->roomJudge->room);
+        $category = $this->isCategoryMode() ? $this->resolveSegment($adjudication)['category'] ?? null : null;
+
+        // Category mode validates and saves only the active category's
+        // factors; the judge's other categories are left as they are.
+        $factors = $category !== null
+            ? $category->scoreFactors
+            : $rubric->flatMap(fn (ScoreCategory $rubricCategory) => $rubricCategory->scoreFactors);
 
         if ($factors->isEmpty()) {
             Flux::toast(text: 'This room has no scoring rubric yet, so there is nothing to save.', variant: 'danger');
@@ -150,21 +284,19 @@ class Adjudicate extends Component
         ]);
 
         $candidates = $adjudication->candidatesForRoom($this->roomJudge->room);
-        $factorCount = $factors->count();
-        $completionBefore = $adjudication->judgeCompletionFor($this->roomJudge, $candidates->pluck('id'), $factorCount);
+        [$doneBefore, $total] = $this->progress($adjudication, $candidates->pluck('id'));
 
-        $adjudication->saveScores($this->roomJudge, $candidate, $this->version, $this->scores);
+        $scoresToSave = array_intersect_key($this->scores, $factors->pluck('id')->flip()->all());
+        $adjudication->saveScores($this->roomJudge, $candidate, $this->version, $scoresToSave);
 
-        // Re-saving a candidate already scored (a correction) is never a
-        // milestone, so only a first full score sheet moves the count. The
-        // save above always writes every factor (validated), so this
-        // candidate is now complete.
-        if (! ($completionBefore[$candidate->id] ?? false)) {
-            $completed = count(array_filter($completionBefore)) + 1;
+        [$doneAfter] = $this->progress($adjudication, $candidates->pluck('id'));
 
-            if ($completed === $candidates->count()) {
+        // Re-saving something already scored (a correction) never moves the
+        // count, so it's never a milestone.
+        if ($doneAfter > $doneBefore) {
+            if ($doneAfter === $total) {
                 Flux::toast(
-                    text: JudgeCheckpoint::fill(JudgeCheckpoint::completionMessage(), $this->messageValues($completed, $candidates->count())),
+                    text: JudgeCheckpoint::fill(JudgeCheckpoint::completionMessage(), $this->messageValues($doneAfter, $total)),
                     heading: 'Scores saved.',
                     duration: 10000,
                     variant: 'success',
@@ -173,12 +305,70 @@ class Adjudicate extends Component
                 return;
             }
 
-            if ($this->openCheckpoint($completed, $candidates->count())) {
+            if ($this->openCheckpoint($doneBefore, $doneAfter, $total)) {
                 return;
             }
         }
 
         Flux::toast('Scores saved.');
+    }
+
+    /**
+     * How far through their work this judge is, for the check-ins and the
+     * completion thank-you: [done, total]. Student mode counts full score
+     * sheets out of the roster. Category mode counts candidate-category
+     * pairs (one save each) out of candidates × categories, so the
+     * check-ins land at the same share of the work in either mode.
+     *
+     * @param  Collection<int, int>  $candidateIds
+     * @return array{0: int, 1: int}
+     */
+    private function progress(AdjudicationService $adjudication, Collection $candidateIds): array
+    {
+        if (! $this->isCategoryMode()) {
+            $completion = $adjudication->judgeCompletionFor($this->roomJudge, $candidateIds, $adjudication->factorCount($this->roomJudge->room));
+
+            return [count(array_filter($completion)), $candidateIds->count()];
+        }
+
+        $segments = $adjudication->categorySegments($this->roomJudge);
+
+        return [(int) array_sum(array_column($segments, 'done')), (int) array_sum(array_column($segments, 'total'))];
+    }
+
+    private function isCategoryMode(): bool
+    {
+        return $this->mode === self::MODE_CATEGORY;
+    }
+
+    /**
+     * Category mode: the active segment, from $categoryId and $voicePartId.
+     * A missing or invalid choice (an old link, a category removed from the
+     * rubric) falls back to the first segment this judge hasn't finished,
+     * keeping the voice part when it's still valid; and to the first segment
+     * when everything is done. Null outside Category mode or when the Room
+     * has no rubric or no candidates.
+     *
+     * @return ?array{key: string, category: ScoreCategory, voicePart: VoicePart, candidateIds: list<int>, done: int, total: int}
+     */
+    private function resolveSegment(AdjudicationService $adjudication): ?array
+    {
+        if (! $this->isCategoryMode()) {
+            return null;
+        }
+
+        $segments = collect($adjudication->categorySegments($this->roomJudge));
+
+        $segment = $segments->first(fn (array $segment): bool => $segment['category']->id === $this->categoryId && $segment['voicePart']->id === $this->voicePartId)
+            ?? $segments->first(fn (array $segment): bool => $segment['voicePart']->id === $this->voicePartId && $segment['done'] < $segment['total'])
+            ?? $segments->first(fn (array $segment): bool => $segment['done'] < $segment['total'])
+            ?? $segments->first(fn (array $segment): bool => $segment['voicePart']->id === $this->voicePartId)
+            ?? $segments->first();
+
+        $this->categoryId = $segment !== null ? (int) $segment['category']->id : null;
+        $this->voicePartId = $segment !== null ? (int) $segment['voicePart']->id : null;
+
+        return $segment;
     }
 
     /**
@@ -263,13 +453,13 @@ class Adjudicate extends Component
      * Records the checkpoint as shown (so it's shown once, even if the
      * judge reloads or closes the tab) and opens the popup.
      */
-    private function openCheckpoint(int $completed, int $total): bool
+    private function openCheckpoint(int $before, int $completed, int $total): bool
     {
         if (! $this->version->judge_survey) {
             return false;
         }
 
-        $checkpoint = JudgeCheckpoint::reachedAt($completed, $total);
+        $checkpoint = JudgeCheckpoint::crossedBetween($before, $completed, $total);
 
         if ($checkpoint === null) {
             return false;
@@ -350,6 +540,12 @@ class Adjudicate extends Component
      */
     public function nextCandidate(AdjudicationService $adjudication): void
     {
+        if ($this->isCategoryMode()) {
+            $this->nextInCategoryMode($adjudication);
+
+            return;
+        }
+
         $room = $this->roomJudge->room;
         $candidates = $adjudication->candidatesForRoom($room);
         $factorCount = $adjudication->factorCount($room);
@@ -370,6 +566,82 @@ class Adjudicate extends Component
                 return;
             }
         }
+    }
+
+    /**
+     * Category mode: the next candidate in the active segment this judge
+     * hasn't scored for its category, then on through the later segments,
+     * then round to any earlier one still unfinished. Crossing into another
+     * segment says so ("Now Bass II: Solo"), since the pieces can differ by
+     * voice part.
+     */
+    private function nextInCategoryMode(AdjudicationService $adjudication): void
+    {
+        $active = $this->resolveSegment($adjudication);
+
+        if ($active === null) {
+            return;
+        }
+
+        // One flat queue: [segment, candidate id] in segment order.
+        $queue = [];
+        foreach ($adjudication->categorySegments($this->roomJudge) as $segment) {
+            foreach ($segment['candidateIds'] as $candidateId) {
+                $queue[] = [$segment, $candidateId];
+            }
+        }
+
+        $completionByCategory = [];
+        $isDone = function (array $segment, int $candidateId) use (&$completionByCategory, $adjudication): bool {
+            $categoryId = (int) $segment['category']->id;
+            $completionByCategory[$categoryId] ??= $adjudication->categoryCompletionFor(
+                $this->roomJudge,
+                $adjudication->candidatesForRoom($this->roomJudge->room)->pluck('id'),
+                $segment['category'],
+            );
+
+            return $completionByCategory[$categoryId][$candidateId] ?? false;
+        };
+
+        $current = null;
+        foreach ($queue as $index => [$segment, $candidateId]) {
+            if ($segment['key'] === $active['key'] && $candidateId === $this->selectedCandidateId) {
+                $current = $index;
+                break;
+            }
+        }
+
+        // With nobody selected yet, start at the top of the active segment.
+        if ($current === null) {
+            foreach ($queue as $index => [$segment]) {
+                if ($segment['key'] === $active['key']) {
+                    $current = $index - 1;
+                    break;
+                }
+            }
+        }
+
+        $count = count($queue);
+        for ($step = 1; $step <= $count; $step++) {
+            [$segment, $candidateId] = $queue[(($current ?? -1) + $step + $count) % $count];
+
+            if ($isDone($segment, $candidateId)) {
+                continue;
+            }
+
+            $changed = $segment['key'] !== $active['key'];
+            $this->categoryId = (int) $segment['category']->id;
+            $this->voicePartId = (int) $segment['voicePart']->id;
+            $this->selectCandidate($candidateId, $adjudication);
+
+            if ($changed) {
+                $this->segmentNotice = "Now {$segment['voicePart']->name}: {$segment['category']->description}";
+            }
+
+            return;
+        }
+
+        Flux::toast('You have scored every category for every candidate.');
     }
 
     /**
@@ -417,20 +689,33 @@ class Adjudicate extends Component
     /**
      * roster_position is the candidate's 1-based place in this judge's
      * roster (the same order every judge in the Room sees), so analytics can
-     * tell working-in-order from jumping around.
+     * tell working-in-order from jumping around. In Category mode it's the
+     * place within the active segment's candidates (one voice part), the
+     * list the judge is actually working down, and score_category_id is the
+     * segment's category; in Student mode score_category_id is null.
      */
     private function logCandidateOpened(Candidate $candidate, AdjudicationService $adjudication): void
     {
-        $position = $adjudication->candidatesForRoom($this->roomJudge->room)
-            ->search(fn (Candidate $rosterCandidate): bool => $rosterCandidate->id === $candidate->id);
+        $segment = $this->resolveSegment($adjudication);
 
-        AdjudicationEvent::create([
+        if ($segment !== null) {
+            $position = array_search($candidate->id, $segment['candidateIds'], true);
+        } else {
+            $position = $adjudication->candidatesForRoom($this->roomJudge->room)
+                ->search(fn (Candidate $rosterCandidate): bool => $rosterCandidate->id === $candidate->id);
+        }
+
+        // score_category_id is written only when set, so Student mode keeps
+        // working on a database still missing that column (it's added by a
+        // migration run by hand in production).
+        AdjudicationEvent::create(array_filter([
             'version_id' => $this->version->id,
             'room_judge_id' => $this->roomJudge->id,
             'candidate_id' => $candidate->id,
+            'score_category_id' => $segment !== null ? $segment['category']->id : null,
             'event' => AdjudicationEventType::CandidateOpened,
             'roster_position' => $position === false ? null : $position + 1,
-        ]);
+        ], fn (mixed $value, string $key): bool => $key !== 'score_category_id' || $value !== null, ARRAY_FILTER_USE_BOTH));
     }
 
     /**
@@ -473,7 +758,24 @@ class Adjudicate extends Component
 
         $statuses = $adjudication->candidateStatuses($room, $candidateIds);
         $tolerances = $adjudication->candidateTolerances($room, $candidateIds);
-        $judgeCompletion = $adjudication->judgeCompletionFor($this->roomJudge, $candidateIds, $factorCount);
+
+        $segments = $this->isCategoryMode() ? $adjudication->categorySegments($this->roomJudge) : [];
+        $activeSegment = $this->resolveSegment($adjudication);
+
+        // Category mode: the roster shows the active segment's voice part,
+        // and the checkmark means "scored this category".
+        $judgeCompletion = $activeSegment !== null
+            ? $adjudication->categoryCompletionFor($this->roomJudge, $candidateIds, $activeSegment['category'])
+            : $adjudication->judgeCompletionFor($this->roomJudge, $candidateIds, $factorCount);
+
+        $rosterCandidates = $activeSegment !== null
+            ? $candidates->filter(fn (Candidate $candidate): bool => $candidate->voice_part_id === $activeSegment['voicePart']->id)->values()
+            : $candidates;
+
+        $nextSegment = null;
+        if ($activeSegment !== null && $activeSegment['done'] === $activeSegment['total']) {
+            $nextSegment = collect($segments)->first(fn (array $segment): bool => $segment['done'] < $segment['total']);
+        }
 
         $counts = ['completed' => 0, 'partial' => 0, 'none' => 0, 'error' => 0];
 
@@ -488,14 +790,17 @@ class Adjudicate extends Component
             ? $candidates->firstWhere('id', $this->selectedCandidateId)
             : null;
 
-        // Room Scores only ever appears once this judge has saved their own
-        // scores for this candidate — checked against the database, not the
-        // live-bound $this->scores buffer, so an unsaved in-progress
-        // selection never trips it early.
-        $judgeHasScoredSelected = $selectedCandidate !== null
-            && $adjudication->existingScoresFor($this->roomJudge, $selectedCandidate) !== [];
+        // Room Scores shows the other judges' scores only for categories this
+        // judge has fully saved for this candidate — checked against the
+        // database, not the live-bound $this->scores buffer, so an unsaved
+        // in-progress selection never trips it early. In Student mode a save
+        // covers every category; in Category mode it keeps a judge from
+        // seeing the Room's Solo scores before hearing the Solo.
+        $savedCategoryIds = $selectedCandidate !== null
+            ? $adjudication->savedCategoryIdsFor($this->roomJudge, $selectedCandidate)
+            : [];
 
-        $roomScores = $judgeHasScoredSelected
+        $roomScores = $savedCategoryIds !== []
             ? $adjudication->scoresForCandidate($room, $selectedCandidate)
             : collect();
 
@@ -512,12 +817,24 @@ class Adjudicate extends Component
         $showRecordings = $this->version->getRawOriginal('audition_type') === AuditionType::Remote->value;
 
         $recordings = $showRecordings && $selectedCandidate !== null
-            ? $adjudication->recordingsForCandidate($room, $selectedCandidate)
+            ? $adjudication->recordingsForCandidate($room, $selectedCandidate, $activeSegment['category'] ?? null)
             : collect();
+
+        $scoreRubric = $activeSegment !== null
+            ? $rubric->where('id', $activeSegment['category']->id)->values()
+            : $rubric;
 
         return view('livewire.events.adjudicate', [
             'room' => $room,
             'candidates' => $candidates,
+            'rosterCandidates' => $rosterCandidates,
+            'isCategoryMode' => $this->isCategoryMode(),
+            'segments' => $segments,
+            'activeSegment' => $activeSegment,
+            'nextSegment' => $nextSegment,
+            'scoreRubric' => $scoreRubric,
+            'roomScoresRubric' => $rubric->filter(fn (ScoreCategory $category): bool => in_array($category->id, $savedCategoryIds, true))->values(),
+            'unsavedCategories' => $rubric->reject(fn (ScoreCategory $category): bool => in_array($category->id, $savedCategoryIds, true))->values(),
             'statuses' => $statuses,
             'tolerances' => $tolerances,
             'judgeCompletion' => $judgeCompletion,

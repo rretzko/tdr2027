@@ -9,6 +9,7 @@ use App\Enums\JudgeStatus;
 use App\Enums\JudgeType;
 use App\Enums\ScoreOrder;
 use App\Models\AdjudicationEvent;
+use App\Models\Recording;
 use App\Models\RoomJudge;
 use App\Models\Score;
 use App\Models\ScoreCategory;
@@ -34,6 +35,10 @@ use Illuminate\Support\Collection;
  *
  * No score history is kept, so review passes say which sheets were edited
  * later and how many recordings the judge replayed, not how far scores moved.
+ * Both are judged per score category: a judge working by category on the
+ * Adjudicate page saves a candidate's Scales, Solo and Swan hours apart, so
+ * whole-sheet first/last save times would make every sheet look revised and
+ * every later category look like a reopen.
  *
  * Time on task adds up the gaps between a judge's consecutive activity —
  * score saves and edits, plus Adjudicate-page events (candidate opened,
@@ -77,17 +82,23 @@ final class JudgeMeasuresService
 
         $higherIsBetter = $version->getRawOriginal('score_order') === ScoreOrder::Desc->value;
 
-        // judge id => candidate id => ['factors' => factor id => score, 'first' => ts, 'last' => ts]
+        // judge id => candidate id => ['factors' => factor id => score, 'first' => ts, 'last' => ts,
+        //   'categories' => category id => ['first' => ts, 'last' => ts]]
         $sheets = [];
         // judge id => list of activity timestamps, for time on task
         $activity = [];
-        foreach (Score::where('version_id', $version->id)->toBase()->get(['judge_id', 'candidate_id', 'score_factor_id', 'score', 'created_at', 'updated_at']) as $row) {
+        foreach (Score::where('version_id', $version->id)->toBase()->get(['judge_id', 'candidate_id', 'score_category_id', 'score_factor_id', 'score', 'created_at', 'updated_at']) as $row) {
             $judgeId = (int) $row->judge_id;
             $candidateId = (int) $row->candidate_id;
-            $sheet = $sheets[$judgeId][$candidateId] ?? ['factors' => [], 'first' => PHP_INT_MAX, 'last' => 0];
+            $categoryId = (int) $row->score_category_id;
+            $createdAt = (int) strtotime((string) $row->created_at);
+            $updatedAt = (int) strtotime((string) $row->updated_at);
+            $sheet = $sheets[$judgeId][$candidateId] ?? ['factors' => [], 'first' => PHP_INT_MAX, 'last' => 0, 'categories' => []];
             $sheet['factors'][(int) $row->score_factor_id] = (int) $row->score;
-            $sheet['first'] = min($sheet['first'], (int) strtotime((string) $row->created_at));
-            $sheet['last'] = max($sheet['last'], (int) strtotime((string) $row->updated_at));
+            $sheet['first'] = min($sheet['first'], $createdAt);
+            $sheet['last'] = max($sheet['last'], $updatedAt);
+            $category = $sheet['categories'][$categoryId] ?? ['first' => PHP_INT_MAX, 'last' => 0];
+            $sheet['categories'][$categoryId] = ['first' => min($category['first'], $createdAt), 'last' => max($category['last'], $updatedAt)];
             $sheets[$judgeId][$candidateId] = $sheet;
             $activity[$judgeId][] = (int) strtotime((string) $row->created_at);
             $activity[$judgeId][] = (int) strtotime((string) $row->updated_at);
@@ -95,7 +106,7 @@ final class JudgeMeasuresService
 
         $events = AdjudicationEvent::where('version_id', $version->id)
             ->toBase()
-            ->get(['room_judge_id', 'candidate_id', 'event', 'created_at']);
+            ->get(['room_judge_id', 'candidate_id', 'recording_id', 'score_category_id', 'event', 'created_at']);
 
         $tracked = [];
         foreach ($events as $row) {
@@ -103,7 +114,7 @@ final class JudgeMeasuresService
             $tracked[(int) $row->room_judge_id] = true;
         }
 
-        $reopened = $this->reopenedAfterSave($events, $sheets);
+        $reopened = $this->reopenedAfterSave($events, $sheets, $this->judgeCategories($rooms), $this->recordingTypes($version));
         $time = [];
         foreach ($activity as $judgeId => $timestamps) {
             $time[$judgeId] = $this->timeOnTask($timestamps, isset($tracked[$judgeId]));
@@ -117,7 +128,7 @@ final class JudgeMeasuresService
     }
 
     /**
-     * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int}>>  $sheets
+     * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}>>  $sheets
      * @param  array<int, array{candidates: int, plays: int}>  $reopened
      * @param  array<int, array{seconds: int, sittings: int, tracked: bool}>  $time
      * @return ?array<string, mixed>
@@ -248,7 +259,7 @@ final class JudgeMeasuresService
 
     /**
      * @param  array<int, array<int, int>>  $totals
-     * @param  array<int, array{factors: array<int, int>, first: int, last: int}>  $judgeSheets
+     * @param  array<int, array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}>  $judgeSheets
      * @param  Collection<int, ScoreFactor>  $factors
      * @param  array<int, int>  $candidateIds  candidate id => index
      * @param  array{candidates: int, plays: int}  $reopened
@@ -292,7 +303,7 @@ final class JudgeMeasuresService
             'scaleUse' => $this->scaleUse($fullSheets, $factors),
             'drift' => $this->drift($leans, $fullSheets),
             'review' => [
-                'revised' => count(array_filter($fullSheets, fn (array $sheet): bool => $sheet['last'] - $sheet['first'] > self::REVIEW_AFTER_SECONDS)),
+                'revised' => count(array_filter($fullSheets, fn (array $sheet): bool => $this->revised($sheet))),
                 'reopened' => $reopened['candidates'],
                 'replays' => $reopened['plays'],
             ],
@@ -305,7 +316,7 @@ final class JudgeMeasuresService
      * factor scores on their two most-used values, and the share of sheets
      * with the same score on every factor.
      *
-     * @param  array<int, array{factors: array<int, int>, first: int, last: int}>  $fullSheets
+     * @param  array<int, array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}>  $fullSheets
      * @param  Collection<int, ScoreFactor>  $factors
      * @return array{valuesUsed: int, valuesPossible: int, topTwoShare: ?int, sameEveryFactor: ?int}
      */
@@ -344,7 +355,7 @@ final class JudgeMeasuresService
      * rather than as raw totals, which change as the voice parts change.
      *
      * @param  array<int, float>  $leans  candidate id => lean
-     * @param  array<int, array{factors: array<int, int>, first: int, last: int}>  $fullSheets
+     * @param  array<int, array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}>  $fullSheets
      * @return array{sheets: int, firstThird: ?float, lastThird: ?float, change: ?float}
      */
     private function drift(array $leans, array $fullSheets): array
@@ -365,15 +376,78 @@ final class JudgeMeasuresService
     }
 
     /**
+     * Whether any category of a sheet was edited long after its own first
+     * save — a later review rather than a correction while scoring.
+     *
+     * @param  array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}  $sheet
+     */
+    private function revised(array $sheet): bool
+    {
+        foreach ($sheet['categories'] as $category) {
+            if ($category['last'] - $category['first'] > self::REVIEW_AFTER_SECONDS) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Each judge's Room rubric: judge id => lower-cased category description => category id.
+     *
+     * @param  Collection<int, VersionRoom>  $rooms
+     * @return array<int, array<string, int>>
+     */
+    private function judgeCategories(Collection $rooms): array
+    {
+        $map = [];
+        foreach ($rooms as $room) {
+            $categories = $room->scoreCategories
+                ->mapWithKeys(fn (ScoreCategory $category): array => [strtolower(trim($category->description)) => (int) $category->id])
+                ->all();
+
+            foreach ($room->roomJudges as $judge) {
+                $map[(int) $judge->id] = $categories;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * recording id => lower-cased file_type, the score category it belongs
+     * to (the same match as AdjudicationService::recordingsForCandidate()).
+     *
+     * @return array<int, string>
+     */
+    private function recordingTypes(Version $version): array
+    {
+        return Recording::where('version_id', $version->id)
+            ->toBase()
+            ->get(['id', 'file_type'])
+            ->mapWithKeys(fn (object $row): array => [(int) $row->id => strtolower(trim((string) $row->file_type))])
+            ->all();
+    }
+
+    /**
      * Candidates each judge reopened after their first save, and the
      * recordings they played again then — the listening side of a review
      * pass. Only tracked from 2026-11-17 (adjudication_events).
      *
+     * "After the save" is per score category. An open logged in Category
+     * mode (score_category_id set) is a reopen only once that category was
+     * saved; a Student-mode open only once every category in the Room's
+     * rubric was. A play is a replay only once the category its recording
+     * belongs to was saved. In Student mode one save covers every category,
+     * so this is the same as measuring from the sheet's first save.
+     *
      * @param  Collection<int, \stdClass>  $events  the Version's adjudication_events rows
-     * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int}>>  $sheets
+     * @param  array<int, array<int, array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}>>  $sheets
+     * @param  array<int, array<string, int>>  $judgeCategories  judge id => category description => category id
+     * @param  array<int, string>  $recordingTypes  recording id => category description
      * @return array<int, array{candidates: int, plays: int}>
      */
-    private function reopenedAfterSave(Collection $events, array $sheets): array
+    private function reopenedAfterSave(Collection $events, array $sheets, array $judgeCategories, array $recordingTypes): array
     {
         $counted = [AdjudicationEventType::CandidateOpened->value, AdjudicationEventType::RecordingPlayed->value];
 
@@ -386,9 +460,15 @@ final class JudgeMeasuresService
 
             $judgeId = (int) $row->room_judge_id;
             $candidateId = (int) $row->candidate_id;
-            $firstSave = $sheets[$judgeId][$candidateId]['first'] ?? null;
+            $sheet = $sheets[$judgeId][$candidateId] ?? null;
 
-            if ($firstSave === null || (int) strtotime((string) $row->created_at) <= $firstSave + 60) {
+            if ($sheet === null) {
+                continue;
+            }
+
+            $savedAt = $this->savedBefore($row, $sheet, $judgeCategories[$judgeId] ?? [], $recordingTypes);
+
+            if ($savedAt === null || (int) strtotime((string) $row->created_at) <= $savedAt + 60) {
                 continue;
             }
 
@@ -405,6 +485,46 @@ final class JudgeMeasuresService
         }
 
         return $result;
+    }
+
+    /**
+     * When the part of the sheet an event is about was first saved, or null
+     * if it hasn't been.
+     *
+     * @param  array{factors: array<int, int>, first: int, last: int, categories: array<int, array{first: int, last: int}>}  $sheet
+     * @param  array<string, int>  $categories  the judge's Room rubric, description => category id
+     * @param  array<int, string>  $recordingTypes
+     */
+    private function savedBefore(\stdClass $row, array $sheet, array $categories, array $recordingTypes): ?int
+    {
+        $categoryId = null;
+
+        if ($row->event === AdjudicationEventType::CandidateOpened->value && $row->score_category_id !== null) {
+            $categoryId = (int) $row->score_category_id;
+        } elseif ($row->event === AdjudicationEventType::RecordingPlayed->value && $row->recording_id !== null) {
+            $categoryId = $categories[$recordingTypes[(int) $row->recording_id] ?? ''] ?? null;
+        }
+
+        if ($categoryId !== null) {
+            return $sheet['categories'][$categoryId]['first'] ?? null;
+        }
+
+        // A Student-mode open: after every category in the rubric was saved.
+        // Without a known rubric, fall back to the sheet's first save.
+        if ($categories === []) {
+            return $sheet['first'];
+        }
+
+        $latest = 0;
+        foreach ($categories as $rubricCategoryId) {
+            $first = $sheet['categories'][$rubricCategoryId]['first'] ?? null;
+            if ($first === null) {
+                return null;
+            }
+            $latest = max($latest, $first);
+        }
+
+        return $latest;
     }
 
     /**

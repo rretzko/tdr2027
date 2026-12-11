@@ -27,6 +27,7 @@
             <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-red-500 me-1"></span>Not started ({{ $overallCounts['none'] }})</span>
             <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-zinc-900 me-1"></span>Error ({{ $overallCounts['error'] }})</span>
         </div>
+        <flux:text size="xs" class="mt-1 text-zinc-500 dark:text-zinc-400">Judges who work by category leave their candidates Pending until they score the last category.</flux:text>
     </flux:card>
 
     {{-- Room selection --}}
