@@ -37,6 +37,8 @@ test('capture counts every registrant state, not just Registered, and lists stra
         ->and($snapshot->registration['counts']['registeredStudents'])->toBe(3)
         ->and($snapshot->registration['counts']['registeredTeachers'])->toBe(1)
         ->and($snapshot->registration['counts']['engagedStudents'])->toBe(5)
+        // No earlier Version of the event, so nothing to compare.
+        ->and($snapshot->registration['studentReturn'])->toBeNull()
         ->and($snapshot->registration['strandedPending'])->toBe([
             'count' => 2,
             'teachers' => [['teacherId' => $teacher->id, 'name' => 'Pat Director', 'count' => 2]],

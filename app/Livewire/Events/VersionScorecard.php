@@ -20,6 +20,7 @@ use App\Services\JudgeSurveySummaryService;
 use App\Services\RegistrationTimingService;
 use App\Services\SchoolRetentionService;
 use App\Services\SelectionAnalysisService;
+use App\Services\StudentReturnService;
 use App\Services\VersionRoleAssignmentService;
 use App\Services\VersionScorecardService;
 use App\Support\Charts\EnsemblePieCharts;
@@ -61,7 +62,7 @@ class VersionScorecard extends Component
         }
     }
 
-    public function render(VersionScorecardService $scorecard, AdjudicationProgressService $adjudication, SchoolRetentionService $retention, JudgeSurveySummaryService $judgeSurvey, RegistrationTimingService $registrationTiming, SelectionAnalysisService $selection, EnsembleCutoffService $cutoffs, JudgeMeasuresService $judgeMeasures): View
+    public function render(VersionScorecardService $scorecard, AdjudicationProgressService $adjudication, SchoolRetentionService $retention, JudgeSurveySummaryService $judgeSurvey, RegistrationTimingService $registrationTiming, SelectionAnalysisService $selection, EnsembleCutoffService $cutoffs, JudgeMeasuresService $judgeMeasures, StudentReturnService $studentReturn): View
     {
         $snapshots = $this->version->scorecardSnapshots()->orderBy('captured_on')->get();
         $deadline = $this->postmarkDeadline();
@@ -93,6 +94,7 @@ class VersionScorecard extends Component
             'judgeSurvey' => $this->tab === 'adjudication' ? $judgeSurvey->forVersion($this->version, withJudges: Auth::user()?->isFounder() === true) : null,
             'judgeMeasures' => $this->tab === 'adjudication' ? $judgeMeasures->forVersion($this->version) : [],
             'retention' => $this->tab === 'registration' ? $retention->forVersion($this->version) : null,
+            'studentReturn' => $this->tab === 'registration' ? $studentReturn->forVersion($this->version) : null,
             'registrationTiming' => $this->tab === 'registration' ? $registrationTiming->forVersion($this->version) : null,
             'selection' => $this->tab === 'selection' ? $selection->forVersion($this->version) : null,
             'hasAnalyticsSnapshot' => VersionAnalyticsSnapshot::where('version_id', $this->version->id)->exists(),

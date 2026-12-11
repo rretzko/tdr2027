@@ -105,6 +105,56 @@
     </div>
 @endif
 
+@if (($registration['studentReturn'] ?? null) !== null)
+    @php
+        $studentReturn = $registration['studentReturn'];
+        $backOf = fn (array $tally): string => $tally['students'] === 0 ? '—' : $tally['registered'].' of '.$tally['students'].' ('.(int) round(100 * $tally['registered'] / $tally['students']).'%)';
+    @endphp
+    <div class="avoid-break">
+        <h3>Students back from {{ $studentReturn['prior']['name'] }}</h3>
+        <p class="note">
+            {{ $studentReturn['couldReturn'] }} of last time's registrants could audition again{{ $studentReturn['graduated'] > 0 ? ' ('.$studentReturn['graduated'].' seniors graduated)' : '' }};
+            {{ $studentReturn['registered'] }} ({{ $studentReturn['registeredPercent'] }}%) registered again.
+            This time's {{ $studentReturn['current']['registrants'] }} registrants: {{ $studentReturn['current']['returning'] }} back from last time, {{ $studentReturn['current']['newSinceLastYear'] }} new.
+            "On a roster" means the student was on a teacher's list this time but wasn't registered.
+        </p>
+        <table>
+            <thead><tr><th>Last time</th><th class="num">Students</th><th class="num">Registered again</th><th class="num">On a roster, not registered</th><th class="num">Not on a roster</th>@if ($studentReturn['resultsReleased'])<th class="num">Accepted this time</th>@endif</tr></thead>
+            <tbody>
+                @foreach ($studentReturn['outcomes'] as $row)
+                    <tr>
+                        <td>{{ $row['label'] }}</td>
+                        <td class="num">{{ $row['students'] }}</td>
+                        <td class="num">{{ $row['registered'] }} ({{ $row['registeredPercent'] }}%)</td>
+                        <td class="num">{{ $row['onRosterOnly'] }}</td>
+                        <td class="num">{{ $row['notOnRoster'] }}</td>
+                        @if ($studentReturn['resultsReleased'])
+                            <td class="num">{{ $row['decided'] === 0 ? '—' : $row['acceptedAgain'].' of '.$row['decided'] }}</td>
+                        @endif
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    @if ($studentReturn['grades'] !== [])
+        <div class="avoid-break">
+            <h3>Registered again, by grade last time</h3>
+            <table>
+                <thead><tr><th>Grade last time</th><th class="num">Accepted, back</th><th class="num">Not accepted, back</th></tr></thead>
+                <tbody>
+                    @foreach ($studentReturn['grades'] as $row)
+                        <tr>
+                            <td>{{ $row['grade'] === null ? 'Unknown' : $row['grade'] }}</td>
+                            <td class="num">{{ $backOf($row['accepted']) }}</td>
+                            <td class="num">{{ $backOf($row['notAccepted']) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+@endif
+
 @if ($registration['uploads'] !== [])
     <h3>Who uploaded recordings</h3>
     <table>

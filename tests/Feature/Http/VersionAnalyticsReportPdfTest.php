@@ -45,6 +45,20 @@ test('an Event Manager downloads the analytics report built from the Close snaps
         ->and($response->headers->get('content-disposition'))->toContain('analytics-report');
 });
 
+test('the report includes student return when the event has an earlier Version', function () {
+    ['version' => $version, 'manager' => $manager] = analyticsReportVersion();
+    $version->update(['senior_class_of' => 2027]);
+    $prior = Version::factory()->create(['event_id' => $version->event_id, 'senior_class_of' => 2026, 'name' => 'Last Year Choir']);
+    $returning = Candidate::factory()->create(['version_id' => $prior->id, 'status' => CandidateStatus::NotAccepted]);
+    Candidate::factory()->create(['version_id' => $version->id, 'student_id' => $returning->student_id, 'status' => CandidateStatus::Accepted]);
+    $snapshot = app(VersionAnalyticsSnapshotService::class)->capture($version);
+
+    expect($snapshot->registration['studentReturn']['prior'])->toBe(['id' => $prior->id, 'name' => 'Last Year Choir'])
+        ->and($snapshot->registration['studentReturn']['outcomes'][0]['acceptedAgain'])->toBe(1);
+
+    actingAs($manager)->get(route('events.versions.scorecard.analytics-report', $version))->assertOk();
+});
+
 test('the report is a 404 until the Version has a Close snapshot', function () {
     ['version' => $version, 'manager' => $manager] = analyticsReportVersion();
 
