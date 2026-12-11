@@ -484,7 +484,10 @@ After any guide change:
    README; needs Edge and `pip install pymupdf python-docx`). It prints the PDF
    with headless Edge and, for the Teacher and Student guides, rebuilds the
    Word copy. Don't use the browser's Print dialog; it adds blank pages at the
-   end.
+   end. Run it from PowerShell: started from Git Bash, Edge writes no PDF and
+   the script stops with "Edge did not write the PDF", having already deleted
+   the old one (`git checkout` it back). Set `PYTHONIOENCODING=utf-8` so the
+   diff prints on a Windows console.
 3. **Check it.** The script prints the diff against the last build: only the
    edited paragraphs should appear. Look at every page in
    `docs/user-guides/build/previews/` and at the page count.
