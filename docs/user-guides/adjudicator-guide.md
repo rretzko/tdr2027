@@ -99,9 +99,23 @@ A few things to know:
 - **Next candidate only moves forward.** If nothing happens, you've finished everyone further down the list. If you skipped someone earlier, select their number in the list.
 - **You can stop and come back.** Saved scores stay saved. Log in again any time while the adjudication window is open and look for buttons without a check mark.
 
+### Working by category
+
+Some judges keep a steadier ear by scoring one category at a time: every candidate's Scales, then every Solo, and so on. To work this way, choose **Category** under **Work by**, above the candidate list. **Student** (one candidate's whole score sheet at a time) is the default. You can switch at any time. Your saved scores are kept either way.
+
+In Category mode:
+
+- A list of segments appears, such as **Scales · Bass I 31 / 42**. Each is one category for one voice part, with how many you've finished. Select one to work on it.
+- The candidate list shows only that segment's voice part. A check mark means you've scored **that category** for the candidate.
+- The Recordings card plays only that category's recording, and the Score form shows only that category's factors. **Save Scores** asks for every factor in that category only.
+- **Next candidate** goes to the next candidate you haven't scored for the category, then on to the next segment. When it moves to a new voice part or category, a message such as **"Now Bass II: Solo"** tells you, because the pieces can differ by voice part.
+- When you finish a segment, a button offers the next one you haven't finished.
+
+Room Progress and the Tab Room count a candidate as finished only when every judge has scored every category, so expect more yellow while you work by category.
+
 ## 7. Room Scores and tolerance
 
-After you save your own scores for a candidate, a **Room Scores** table appears with each judge's scores and total. Your row is in bold, and a dash means that judge hasn't scored that factor yet. The table stays hidden until your scores are saved, so your first scores are always your own.
+After you save your own scores for a candidate, a **Room Scores** table appears with each judge's scores and total. Your row is in bold, and a dash means that judge hasn't scored that factor yet. The table stays hidden until your scores are saved, so your first scores are always your own. If you work by category, the table shows only the categories you've saved for that candidate, and a note names the ones still to score.
 
 If your Room has a tolerance, the system compares the judges' score totals for each candidate. When the highest and lowest totals are farther apart than the tolerance allows, the candidate is out of tolerance:
 
@@ -120,7 +134,7 @@ You can do this as often as you like while the adjudication window is open. Once
 
 ## 9. Judge check-ins
 
-If your Event Manager has turned them on, a short check-in appears after a save when you're about one-third done, about two-thirds done, and one candidate from the end. Small Rooms may see fewer. Each one thanks you, offers a tip, and asks a couple of quick questions about your focus, your setup, or the process.
+If your Event Manager has turned them on, a short check-in appears after a save when you're about one-third done, about two-thirds done, and one candidate from the end. If you work by category, "done" counts each category you've scored for each candidate, so the check-ins still come at about the same share of your work. Small Rooms may see fewer. Each one thanks you, offers a tip, and asks a couple of quick questions about your focus, your setup, or the process.
 
 - **They're optional.** Select **No thanks** or close the window to skip one. Each is shown only once.
 - **They're anonymous.** Your Event Manager never sees your name with an answer, and sees nothing until at least three judges have answered. Ratings and choices are combined. Comments are shown as you wrote them, in random order, so leave out anything that would identify you.
@@ -130,7 +144,7 @@ When you score your last candidate, you'll see a thank-you message for completin
 
 ## 10. Before you finish
 
-1. Check that every candidate in your list has a **check mark**.
+1. Check that every candidate in your list has a **check mark**. If you've been working by category, switch to **Student** first: there, a check mark means every category is scored.
 2. Look for **red asterisks** and settle them according to your Event's rules.
 3. Look for **black** buttons and report any to your Event Manager.
 4. Tell your Event Manager you're done, if they've asked you to. There's no final Submit button; your scores count as soon as they're saved.

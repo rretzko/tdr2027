@@ -91,13 +91,19 @@ final class AdjudicationService
      * set (confirmed with the product owner), not merely similar text.
      * Ordered by score_categories.order_by, per Adjudication Structure.docx.
      * Unapproved recordings (null approved_at/approved_by) are never
-     * returned — judges don't see anything staff hasn't cleared.
+     * returned — judges don't see anything staff hasn't cleared. With a
+     * $category (Category mode on the Adjudicate page), only that
+     * category's recording.
      *
      * @return Collection<int, Recording>
      */
-    public function recordingsForCandidate(VersionRoom $room, Candidate $candidate): Collection
+    public function recordingsForCandidate(VersionRoom $room, Candidate $candidate, ?ScoreCategory $category = null): Collection
     {
-        $categoryOrderByName = $this->roomRubric($room)
+        $rubric = $category === null
+            ? $this->roomRubric($room)
+            : $this->roomRubric($room)->where('id', $category->id)->values();
+
+        $categoryOrderByName = $rubric
             ->mapWithKeys(fn (ScoreCategory $category): array => [strtolower(trim($category->description)) => $category->order_by]);
 
         return Recording::where('version_id', $room->version_id)
@@ -334,6 +340,112 @@ final class AdjudicationService
         return $candidateIds->mapWithKeys(fn (int $candidateId): array => [
             $candidateId => (int) ($counts[$candidateId] ?? 0) === $factorCount,
         ])->all();
+    }
+
+    /**
+     * Whether this judge has scored every factor of one score category for
+     * each candidate — the Category-mode roster checkmark. A category with
+     * no factors is never complete (same reasoning as judgeCompletionFor()).
+     *
+     * @param  Collection<int, int>  $candidateIds
+     * @return array<int, bool>
+     */
+    public function categoryCompletionFor(RoomJudge $judge, Collection $candidateIds, ScoreCategory $category): array
+    {
+        if ($candidateIds->isEmpty()) {
+            return [];
+        }
+
+        $factorIds = $category->scoreFactors->pluck('id');
+
+        if ($factorIds->isEmpty()) {
+            return $candidateIds->mapWithKeys(fn (int $candidateId): array => [$candidateId => false])->all();
+        }
+
+        $counts = Score::where('judge_id', $judge->id)
+            ->whereIn('candidate_id', $candidateIds)
+            ->whereIn('score_factor_id', $factorIds)
+            ->select('candidate_id', DB::raw('count(*) as cnt'))
+            ->groupBy('candidate_id')
+            ->pluck('cnt', 'candidate_id');
+
+        return $candidateIds->mapWithKeys(fn (int $candidateId): array => [
+            $candidateId => (int) ($counts[$candidateId] ?? 0) === $factorIds->count(),
+        ])->all();
+    }
+
+    /**
+     * The Room's score categories this judge has fully scored for one
+     * candidate. Room Scores shows the other judges' scores only for these,
+     * so a judge working by category never sees another judge's Solo
+     * scores before hearing the Solo themselves.
+     *
+     * @return list<int> score_category ids
+     */
+    public function savedCategoryIdsFor(RoomJudge $judge, Candidate $candidate): array
+    {
+        $scored = Score::where('judge_id', $judge->id)
+            ->where('candidate_id', $candidate->id)
+            ->pluck('score_factor_id')
+            ->flip();
+
+        return $this->roomRubric($judge->room)
+            ->filter(fn (ScoreCategory $category): bool => $category->scoreFactors->isNotEmpty()
+                && $category->scoreFactors->every(fn (ScoreFactor $factor): bool => $scored->has($factor->id)))
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The Category-mode work queue: one segment per score category × voice
+     * part, categories in score_categories.order_by and voice parts in
+     * sort_order (the roster's own order), each with its candidate ids and
+     * how many of them this judge has scored for that category. One scores
+     * query for the whole queue. Categories with no factors are left out.
+     *
+     * @return list<array{key: string, category: ScoreCategory, voicePart: VoicePart, candidateIds: list<int>, done: int, total: int}>
+     */
+    public function categorySegments(RoomJudge $judge): array
+    {
+        $room = $judge->room;
+        $rubric = $this->roomRubric($room)->filter(fn (ScoreCategory $category): bool => $category->scoreFactors->isNotEmpty());
+        $candidates = $this->candidatesForRoom($room);
+
+        if ($rubric->isEmpty() || $candidates->isEmpty()) {
+            return [];
+        }
+
+        // candidate id => factor id => true
+        $scored = [];
+        foreach (Score::where('judge_id', $judge->id)->whereIn('candidate_id', $candidates->pluck('id'))->toBase()->get(['candidate_id', 'score_factor_id']) as $row) {
+            $scored[(int) $row->candidate_id][(int) $row->score_factor_id] = true;
+        }
+
+        $byVoicePart = $candidates->groupBy('voice_part_id');
+
+        $segments = [];
+        foreach ($rubric as $category) {
+            $factorIds = $category->scoreFactors->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+
+            foreach ($byVoicePart as $voicePartCandidates) {
+                $ids = $voicePartCandidates->pluck('id')->map(fn (mixed $id): int => (int) $id)->values()->all();
+                $done = count(array_filter($ids, fn (int $id): bool => array_diff_key(array_flip($factorIds), $scored[$id] ?? []) === []));
+                $voicePart = $voicePartCandidates->first()->voicePart;
+
+                $segments[] = [
+                    'key' => $category->id.'-'.$voicePart->id,
+                    'category' => $category,
+                    'voicePart' => $voicePart,
+                    'candidateIds' => $ids,
+                    'done' => $done,
+                    'total' => count($ids),
+                ];
+            }
+        }
+
+        return $segments;
     }
 
     /**

@@ -1,6 +1,7 @@
 # Adjudicate by Category
 
-Status: **Planned 2026-12-09. Do not start until Version 88 has closed.**
+Status: **Built 2026-12-11 on this branch; not pushed or merged.** See
+"Build notes" at the end for decisions and what's left for release.
 Branch: `feature/adjudicate-by-category` (off `dev`). Do not push or merge while
 any Version is in its adjudication window, so judges never see the page change
 mid-judging.
@@ -188,3 +189,36 @@ after new classes.
 4. Check-ins
 5. Migration + analytics adjustments + tests
 6. Tab Room legend, docs, runbook
+
+## Build notes (2026-12-11)
+
+Decisions made while building:
+
+- The active segment is `categoryId` + `voicePartId` (both `#[Url]`), not
+  just the category, so the roster can show one voice part.
+- Next candidate in Category mode wraps round to earlier unfinished
+  segments after the last one; Student mode still only moves forward.
+- Check-ins: Student mode counts full sheets out of the roster (as before);
+  Category mode counts candidate-category pairs out of candidates ×
+  categories. Both use `JudgeCheckpoint::crossedBetween()`, so a save that
+  jumps a threshold still triggers. The message wording is unchanged
+  ("{done} of {total}" reads as pairs in Category mode).
+- `roster_position` in Category mode is the place in the segment's list.
+- `JudgeMeasuresService`: reopen, replay and "revised" are judged per
+  category. A Student-mode open is a reopen only after every category in
+  the rubric was saved.
+- `AdjudicationProgressService`: each sheet carries its separate saves
+  (`JudgeSave::$saves`, categories first saved within 5 s merged). Listening
+  is measured per save against that save's recordings; pace gaps are scaled
+  to a whole sheet; sittings count every save; "just started" uses the share
+  of factors entered. Progress and completed still count full sheets.
+- The mode isn't recorded on the analytics snapshot (optional item, skipped).
+
+Left for release:
+
+- Rebuild the adjudicator guide PDF (`build.py adjudicator`). Edge wouldn't
+  print from the build session; the .md is updated. Upload at release, not
+  before (runbook §11.1).
+- Run the migration on production **before** the deploy: the Scorecard's
+  judge measures read `adjudication_events.score_category_id`.
+- Push to main only when no Version is in its adjudication window.
