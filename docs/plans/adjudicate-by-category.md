@@ -219,6 +219,6 @@ Left for release:
 - Rebuild the adjudicator guide PDF (`build.py adjudicator`). Edge wouldn't
   print from the build session; the .md is updated. Upload at release, not
   before (runbook §11.1).
-- Run the migration on production **before** the deploy: the Scorecard's
-  judge measures read `adjudication_events.score_category_id`.
+- ~~Run the migration on production before the deploy.~~ Done 2026-12-11
+  (SQL by hand, recorded in `migrations`).
 - Push to main only when no Version is in its adjudication window.
