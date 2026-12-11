@@ -143,6 +143,8 @@ test('teachers export has one row per teacher per active school and no credentia
     $teacher->schools()->attach($inactiveSchool->id, ['is_active' => false]);
 
     $uninvited = Teacher::factory()->create();
+    // A random Faker last name can turn up inside another value in the CSV.
+    $uninvited->user->update(['last_name' => 'Zzuninvitedteacher']);
 
     $csv = downloadsCsv($version, 'teachers');
     $lines = array_values(array_filter(explode("\n", $csv)));
@@ -185,6 +187,8 @@ test('students export is limited to active schools and numbers guardians', funct
     $active->homeAddress()->create(['address1' => '12 Main St', 'city' => 'Trenton', 'geo_state' => 'NJ', 'zip_code' => '08601']);
 
     $inactive = downloadsStudent($teacher, School::factory()->create(), schoolActive: false);
+    // A random Faker last name can turn up inside another value in the CSV.
+    $inactive->user->update(['last_name' => 'Zzinactivestudent']);
 
     $csv = downloadsCsv($version, 'students');
     $header = (string) strtok($csv, "\n");
