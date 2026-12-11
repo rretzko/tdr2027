@@ -154,6 +154,7 @@ test('the analytics report PDF shows time on task, and older snapshots without i
         'adjudication' => $adjudication,
         'selection' => $snapshot->selection,
         'analysis' => $snapshot->selection['analysis'] ?? null,
+        'summary' => [],
         'charts' => ['registrationTiming' => null, 'dailySaves' => null, 'ranges' => null, 'pies' => []],
     ])->render();
 
