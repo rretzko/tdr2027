@@ -63,7 +63,7 @@
 
         <flux:tab.panel name="selection">
             @if ($tab === 'selection')
-                @include('livewire.events.version-scorecard-selection', ['selection' => $selection, 'pieCharts' => $pieCharts])
+                @include('livewire.events.version-scorecard-selection', ['selection' => $selection, 'pieCharts' => $pieCharts, 'borderlineStudents' => $borderlineStudents])
             @endif
         </flux:tab.panel>
 

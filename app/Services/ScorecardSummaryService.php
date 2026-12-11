@@ -118,7 +118,7 @@ final class ScorecardSummaryService
             $this->judgeSurvey($adjudication),
             $this->acceptance($version, $selection),
             $this->tiedAtTheLine($selection),
-            $this->closeCalls($selection),
+            $this->borderline($selection) ?? $this->closeCalls($selection),
             $this->uncontestedVoiceParts($selection),
         ]));
 
@@ -726,6 +726,46 @@ final class ScorecardSummaryService
             'In '.implode(', ', array_unique($parts)).'. That shouldn\'t happen; check those lines on Ensemble Cut-offs.',
             'selection',
             $tied,
+        );
+    }
+
+    /**
+     * Students whose result depended on which judges heard them (the
+     * Selection tab's borderline band). Snapshots before schema 6 have no
+     * band; for those, closeCalls() stands in.
+     *
+     * @param  array<string, mixed>  $selection
+     * @return ?array{tone: string, headline: string, detail: string, tab: string, weight: int}
+     */
+    private function borderline(array $selection): ?array
+    {
+        $lines = $selection['analysis']['lines'] ?? [];
+        if ($lines === [] || ! array_key_exists('borderline', $lines[0])) {
+            return null;
+        }
+
+        $rows = array_merge(...array_map(fn (array $line): array => $line['borderline'], $lines));
+        $decided = (int) ($selection['analysis']['outcomes']['decided'] ?? 0);
+        if ($rows === [] || $decided === 0) {
+            return null;
+        }
+
+        $accepted = count(array_filter($rows, fn (array $row): bool => $row['accepted']));
+        $flipped = count(array_filter($rows, fn (array $row): bool => $row['holds'] < 50));
+
+        $detail = 'With a different panel drawn from the same Rooms\' judges, their result could have gone the other way: '
+            .$accepted.' accepted and '.(count($rows) - $accepted).' not accepted, '.(int) round(100 * count($rows) / $decided).'% of those decided.';
+        if ($flipped > 0) {
+            $detail .= ' For '.$this->students($flipped).', most panels would have given the opposite result.';
+        }
+        $detail .= ' They are the students worth a second listen, and the ones to be careful about when families ask.';
+
+        return $this->finding(
+            self::TONE_NOTE,
+            $this->students(count($rows)).'\' results depended on which judges heard them',
+            $detail,
+            'selection',
+            count($rows),
         );
     }
 
