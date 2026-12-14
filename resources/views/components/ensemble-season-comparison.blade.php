@@ -25,7 +25,7 @@
 
         {{-- Total accepted per Ensemble, one column per season, value on
              each cap. Its own scale: totals dwarf any one Voice Part. The x-axis
-             uses ensembles.abbreviation (full name in the hover readout
+             uses ensembles.abbreviation, upper-cased (full name in the hover readout
              and accessible name), falling back to the name if blank. --}}
         @php $totals = $comparison['totals']; @endphp
         <div class="mb-6">
@@ -87,7 +87,7 @@
                             y="{{ $totals['baselineY'] + 14 }}"
                             text-anchor="middle"
                             class="fill-zinc-600 dark:fill-zinc-300 text-[11px] font-semibold"
-                        >{{ $group['ensemble']->abbreviation ?: $group['ensemble']->name }}</text>
+                        >{{ $group['ensemble']->abbreviation ? mb_strtoupper($group['ensemble']->abbreviation) : $group['ensemble']->name }}</text>
                         <text
                             x="{{ $group['centerX'] }}"
                             y="{{ $totals['baselineY'] + 28 }}"
