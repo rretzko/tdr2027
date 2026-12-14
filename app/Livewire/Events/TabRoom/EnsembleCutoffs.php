@@ -13,6 +13,7 @@ use App\Services\EnsembleCutoffService;
 use App\Services\EnsembleHistoryService;
 use App\Services\VersionRoleAssignmentService;
 use App\Support\Charts\EnsemblePieCharts;
+use App\Support\Charts\EnsembleSeasonComparison;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -312,6 +313,33 @@ class EnsembleCutoffs extends Component
 
         $priorSeasonYears = $history->priorSeasonYears($this->version);
 
+        // Saved History only (not unsaved grid edits), so the pies and the
+        // comparison redraw after a row's Save.
+        $historyGrid = $history->historyGrid($ensembles, $priorSeasonYears);
+
+        // The pies' year selector: this season, then each prior season
+        // that has any saved History, most recent first.
+        $pieChartsByYear = [$this->version->senior_class_of => $pieCharts];
+        foreach ($priorSeasonYears as $year) {
+            $countsForYear = [];
+            foreach ($ensembles as $ensemble) {
+                $countsForYear[$ensemble->id] = $historyGrid[$ensemble->id][$year] ?? [];
+            }
+
+            if (array_sum(array_map('array_sum', $countsForYear)) > 0) {
+                $pieChartsByYear[$year] = EnsemblePieCharts::build($ensembles, $voiceParts, $countsForYear);
+            }
+        }
+
+        $seasonComparison = EnsembleSeasonComparison::build(
+            $ensembles,
+            $voiceParts,
+            $this->version->senior_class_of,
+            $countsByEnsembleVoicePart,
+            $historyGrid,
+            $priorSeasonYears,
+        );
+
         return view('livewire.events.tab-room.ensemble-cutoffs', [
             'ensembleColors' => $ensembleColors,
             'needsPerEnsemble' => $needsPerEnsemble,
@@ -320,8 +348,9 @@ class EnsembleCutoffs extends Component
             'voicePartData' => $voicePartData,
             'ensembles' => $ensembles,
             'countsByEnsembleVoicePart' => $countsByEnsembleVoicePart,
-            'pieCharts' => $pieCharts,
+            'pieChartsByYear' => $pieChartsByYear,
             'priorSeasonYears' => $priorSeasonYears,
+            'seasonComparison' => $seasonComparison,
         ]);
     }
 }
