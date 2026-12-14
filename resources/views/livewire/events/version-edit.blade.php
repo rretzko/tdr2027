@@ -837,9 +837,32 @@
                             <div class="space-y-2">
                                 @foreach ($users as $user)
                                     <div class="flex items-center justify-between gap-3">
-                                        <span class="text-sm">{{ $user->name }} <span class="text-zinc-400">({{ $user->email }})</span></span>
+                                        <div class="text-sm">
+                                            {{ $user->name }} <span class="text-zinc-400">({{ $user->email }})</span>
+                                            @if ($role === 'Rehearsal Manager' && $eventEnsembles->count() > 1)
+                                                @php $scope = $rehearsalScopes->get($user->id, []); @endphp
+                                                <flux:text size="sm" class="text-zinc-500">
+                                                    @if ($scope === null)
+                                                        All ensembles
+                                                    @elseif ($scope === [])
+                                                        No ensembles
+                                                    @else
+                                                        {{ $eventEnsembles->whereIn('id', $scope)->pluck('name')->join(', ') }}
+                                                    @endif
+                                                </flux:text>
+                                            @endif
+                                        </div>
                                         @if ($canManageRoles)
                                             <div class="flex items-center gap-1">
+                                                @if ($role === 'Rehearsal Manager' && $eventEnsembles->count() > 1)
+                                                    <flux:button
+                                                        size="sm" variant="ghost" icon="musical-note"
+                                                        type="button"
+                                                        x-on:click="$wire.editRehearsalEnsembles({{ $user->id }}).then(() => $dispatch('modal-show', { name: 'rehearsal-ensembles-form' }))"
+                                                    >
+                                                        Edit ensembles
+                                                    </flux:button>
+                                                @endif
                                                 @if ($role === 'Registration Manager')
                                                     <flux:button
                                                         size="sm" variant="ghost" icon="envelope"
@@ -911,12 +934,53 @@
                             <flux:error name="assign_role" />
                         </flux:field>
 
+                        @if ($assign_role === 'Rehearsal Manager' && $eventEnsembles->count() > 1)
+                            <div class="space-y-3">
+                                <flux:checkbox wire:model.live="assign_rehearsal_all" label="All ensembles" description="Includes any ensemble added later." />
+                                @unless ($assign_rehearsal_all)
+                                    <flux:checkbox.group wire:model="assign_rehearsal_ensemble_ids" label="Ensembles">
+                                        @foreach ($eventEnsembles as $ensemble)
+                                            <flux:checkbox value="{{ $ensemble->id }}" label="{{ $ensemble->name }}" />
+                                        @endforeach
+                                    </flux:checkbox.group>
+                                @endunless
+                                <flux:error name="assign_rehearsal_ensemble_ids" />
+                            </div>
+                        @endif
+
                         <flux:button variant="primary" wire:click="assignRole" :disabled="$assign_user_id === null || $assign_role === ''">
                             Assign Role
                         </flux:button>
                     </div>
                 @endif
             </div>
+
+            <flux:modal name="rehearsal-ensembles-form" class="md:w-[28rem]">
+                <form wire:submit="saveRehearsalEnsembles" class="space-y-6">
+                    <div>
+                        <flux:heading size="lg">Ensembles for {{ $rehearsal_user_name }}</flux:heading>
+                        <flux:subheading>The ensembles this Rehearsal Manager can see and manage.</flux:subheading>
+                    </div>
+
+                    <flux:checkbox wire:model.live="rehearsal_all" label="All ensembles" description="Includes any ensemble added later." />
+                    @unless ($rehearsal_all)
+                        <flux:checkbox.group wire:model="rehearsal_ensemble_ids" label="Ensembles">
+                            @foreach ($eventEnsembles as $ensemble)
+                                <flux:checkbox value="{{ $ensemble->id }}" label="{{ $ensemble->name }}" />
+                            @endforeach
+                        </flux:checkbox.group>
+                    @endunless
+                    <flux:error name="rehearsal_ensemble_ids" />
+
+                    <div class="flex gap-2">
+                        <flux:spacer />
+                        <flux:modal.close>
+                            <flux:button variant="ghost">Cancel</flux:button>
+                        </flux:modal.close>
+                        <flux:button type="submit" variant="primary">Save</flux:button>
+                    </div>
+                </form>
+            </flux:modal>
 
             <flux:modal name="mailto-address-form" class="md:w-[28rem]">
                 <form wire:submit="saveMailToAddress" class="space-y-6">

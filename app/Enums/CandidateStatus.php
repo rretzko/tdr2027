@@ -111,6 +111,20 @@ enum CandidateStatus: string
     }
 
     /**
+     * The states a Rehearsal Manager (or Tab Room staff) may move an accepted
+     * Candidate between once the Version is closed: still Accepted, or
+     * Declined, Withdrew or Removed after selection. Candidates keep their
+     * accepted_ensemble_id through these changes, so the Ensemble
+     * Participation page can still list them and a change can be undone.
+     *
+     * @return list<self>
+     */
+    public static function postSelectionStates(): array
+    {
+        return [self::Accepted, self::Declined, self::Withdrew, self::Removed];
+    }
+
+    /**
      * Every Candidate who registered, whatever happened after — Registered
      * itself plus each later state (adjudication, Ensemble Cut-offs, and an
      * accepted student declining). Keeps a registrant headcount steady once
