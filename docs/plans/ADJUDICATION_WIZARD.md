@@ -126,7 +126,7 @@ Judges are **named** in the PDF (Event Managers already see them). Survey answer
 | Optimal batch size | Judges either finish a whole Room in one 1.5–2h sitting, or score 1–8 candidates and stop. 94% of consecutive saves are the next candidate on the roster; 2% go backward. | v93 |
 | Variance as the deadline approaches | Last 36h: 9 judges made 21% of all saves. Heard fell from 92% to 81%, short listens rose from 10% to 25%, pace went from 59s to 47s. **Agreement didn't get worse** (\|dev\| 1.61 vs 1.73). | v93 |
 | Time of day | 65% of saves happen 8am–3pm ET on school days, with a second peak at 7–9pm. 3–6pm is nearly empty. Evening listens are fuller (97% vs 90%) and slower. | v93 |
-| (new) Short listens | Short Solo listens agree with co-judges just as well as full listens: v93 1.09 vs 1.08 points; v88 2.88 vs 3.16 on the Room subtotal. Whether to soften the short-listen flag for Solo Rooms **awaits a user decision**. | v88 + v93 |
+| (new) Short listens | Short Solo listens agree with co-judges just as well as full listens: v93 1.09 vs 1.08 points; v88 2.88 vs 3.16 on the Room subtotal. **Decision 2026-12-14: keep flagging short Solo listens unchanged.** Re-check with v97 and v101 (the remaining Versions of the 2026–27 school year) once they have closed. | v88 + v93 |
 | (new) Workload | v88 Solo/Swan Rooms took about 200s per candidate, a median of 3h and up to 7.8h per judge, with focus falling at the checkpoints. That led to adjudicate-by-category. | v88 |
 | Range compression | **Confirmed.** A score of 1 was given 7 times out of 3,912 in v93 (mid-window count). Many ties: 23 of 31 complete Alto I candidates shared a total. | v93 |
 | Calibration by judge | Judge leniency against co-judges stays within ±1.3. One Room's pair drifted apart over the window (−3.9 on one day). | v93 |
@@ -267,7 +267,7 @@ The draft treated this as the first module. It is now **last**, and it depends o
 - [ ] Audition committee buy-in for teacher and student feedback.
 - [ ] **Import legacy scores?** (§2)
 - [ ] **Build score revision history?** (§4.3) It's a prerequisite for honest agreement measures and for §7.
-- [ ] **Short-listen flag for Solo Rooms:** soften or keep? Evidence from both Versions says short Solo listens don't hurt agreement.
+- [ ] **Short-listen flag for Solo Rooms:** decided 2026-12-14 to keep the flag as it is for now, even though v88 and v93 both show that short Solo listens don't hurt agreement. Re-check after v97 and v101 (likely) have closed: compare short and full Solo listens against co-judges on those Versions, then decide again whether to soften the flag.
 - [ ] Rubric sensitivity panel (§5.2): build?
 - [ ] Judging windows vs end-of-marking-period grading: advise Event Managers on window dates?
 - [ ] Solo piece rotation: is the distribution balanced enough to analyze by piece? (Needs piece identification per Version, which isn't modeled yet.)
