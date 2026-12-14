@@ -231,6 +231,21 @@ class VersionEdit extends Component
 
     public string $assign_role = '';
 
+    // Roles tab — Rehearsal Manager ensembles (only asked when the Event has more than one)
+    public bool $assign_rehearsal_all = false;
+
+    /** @var list<int|string> */
+    public array $assign_rehearsal_ensemble_ids = [];
+
+    public ?int $rehearsal_user_id = null;
+
+    public string $rehearsal_user_name = '';
+
+    public bool $rehearsal_all = false;
+
+    /** @var list<int|string> */
+    public array $rehearsal_ensemble_ids = [];
+
     // Roles tab — Registration Manager mail-to address (§5.12)
     public ?int $mailto_user_id = null;
 
@@ -918,12 +933,31 @@ class VersionEdit extends Component
             return;
         }
 
-        $service->assignRole(Auth::user(), $this->version, $targetUser, $validated['assign_role']);
+        if ($validated['assign_role'] === 'Rehearsal Manager') {
+            if (! $this->hasMultipleEnsembles()) {
+                $ensembleIds = null;
+            } elseif ($this->assign_rehearsal_all) {
+                $ensembleIds = null;
+            } else {
+                $ensembleIds = $this->validatedEnsembleIds($this->assign_rehearsal_ensemble_ids, 'assign_rehearsal_ensemble_ids');
+
+                if ($ensembleIds === null) {
+                    return;
+                }
+            }
+
+            $service->assignRehearsalManager(Auth::user(), $this->version, $targetUser, $ensembleIds);
+        } else {
+            $service->assignRole(Auth::user(), $this->version, $targetUser, $validated['assign_role']);
+        }
+
         $readiness->markSectionReviewed($this->version, 'roles', Auth::user());
 
         $this->assign_search = '';
         $this->assign_user_id = null;
         $this->assign_role = '';
+        $this->assign_rehearsal_all = false;
+        $this->assign_rehearsal_ensemble_ids = [];
         $this->resetValidation();
 
         Flux::toast("{$targetUser->name} assigned as {$validated['assign_role']}.");
@@ -968,6 +1002,74 @@ class VersionEdit extends Component
         $service->revokeRole(Auth::user(), $this->version, $targetUser, $role);
 
         Flux::toast("{$targetUser->name} removed as {$role}.");
+    }
+
+    /**
+     * Opens the Edit ensembles modal for Rehearsal Manager $userId,
+     * pre-filled with the Ensembles they cover now.
+     */
+    public function editRehearsalEnsembles(VersionRoleAssignmentService $service, int $userId): void
+    {
+        abort_unless($service->canManageVersionRoles(Auth::user(), $this->version), 403);
+
+        $targetUser = User::findOrFail($userId);
+        $current = $service->rehearsalManagerEnsembleIds($targetUser, $this->version);
+
+        $this->rehearsal_user_id = $targetUser->id;
+        $this->rehearsal_user_name = $targetUser->name;
+        $this->rehearsal_all = $current === null;
+        $this->rehearsal_ensemble_ids = array_map(strval(...), $current ?? []);
+        $this->resetErrorBag();
+    }
+
+    public function saveRehearsalEnsembles(VersionRoleAssignmentService $service): void
+    {
+        abort_unless($service->canManageVersionRoles(Auth::user(), $this->version), 403);
+        abort_if($this->rehearsal_user_id === null, 400);
+
+        $ensembleIds = null;
+
+        if (! $this->rehearsal_all) {
+            $ensembleIds = $this->validatedEnsembleIds($this->rehearsal_ensemble_ids, 'rehearsal_ensemble_ids');
+
+            if ($ensembleIds === null) {
+                return;
+            }
+        }
+
+        $targetUser = User::findOrFail($this->rehearsal_user_id);
+        $service->updateRehearsalManagerEnsembles(Auth::user(), $this->version, $targetUser, $ensembleIds);
+
+        $this->modal('rehearsal-ensembles-form')->close();
+        $this->rehearsal_user_id = null;
+
+        Flux::toast("{$targetUser->name}'s ensembles updated.", variant: 'success');
+    }
+
+    private function hasMultipleEnsembles(): bool
+    {
+        return $this->version->event->ensembles()->count() > 1;
+    }
+
+    /**
+     * The checked ensemble ids, if at least one is checked and all belong to
+     * this Event; otherwise adds an error on $field and returns null.
+     *
+     * @param  list<int|string>  $checked
+     * @return list<int>|null
+     */
+    private function validatedEnsembleIds(array $checked, string $field): ?array
+    {
+        $ids = array_values(array_unique(array_map(intval(...), $checked)));
+        $eventEnsembleIds = $this->version->event->ensembles()->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        if ($ids === [] || array_diff($ids, $eventEnsembleIds) !== []) {
+            $this->addError($field, 'Choose All ensembles or at least one ensemble.');
+
+            return null;
+        }
+
+        return $ids;
     }
 
     /**
@@ -1065,6 +1167,7 @@ class VersionEdit extends Component
                 ->sortBy(fn ($ensemble) => $this->ensemble_order[$ensemble->id] ?? PHP_INT_MAX)
                 ->values(),
             'roleAssignments' => $service->assignmentsForVersion($this->version),
+            'rehearsalScopes' => $service->rehearsalManagerScopes($this->version),
             'canManageRoles' => $service->canManageVersionRoles(Auth::user(), $this->version),
             'assignableRoles' => $service->assignableRoleNames(),
             'assignSearchResults' => $this->assignSearchResults(),

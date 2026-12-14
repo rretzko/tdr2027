@@ -23,9 +23,13 @@ class EnsembleParticipationExportController extends Controller
 {
     public function __invoke(Request $request, Version $version, string $format, TabRoomReportService $reports, EnsembleCutoffService $cutoffs, VersionRoleAssignmentService $roles): Response|StreamedResponse
     {
-        abort_unless($roles->canManageTabRoomReports(Auth::user(), $version), 403);
+        $user = Auth::user();
+        abort_unless($user !== null && $roles->canViewEnsembleParticipation($user, $version), 403);
 
-        $ensemble = Ensemble::findOrFail($request->query('ensemble_id'));
+        $ensemble = Ensemble::where('event_id', $version->event_id)->findOrFail($request->query('ensemble_id'));
+        $allowed = $roles->ensembleParticipationEnsembleIds($user, $version);
+        abort_unless($allowed === null || in_array($ensemble->id, $allowed, true), 403);
+
         $rows = $reports->ensembleParticipationRows($version, $ensemble, $cutoffs);
         $extraColumns = EnsembleParticipationColumns::for($version);
 

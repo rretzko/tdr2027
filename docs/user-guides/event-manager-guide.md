@@ -64,11 +64,12 @@ Lists every Version of this Event, newest first, with a row of color-coded tool 
 - **Configure** — the big Version setup screen (§6).
 - **Invitations** — build the teacher invitation list (§7).
 - **Pitch Files** — the audio/video reference library (§9).
-- **Co-Registration Managers** — only if you're the Event Manager or that Version's Registration Manager (§8).
 - **Scoring Rubric** / **Rooms** — the audition environment, available to Registration/Co-Registration Managers too, not just you (§10–§11).
+- **Web Registration** — available to a Web Registration Manager as well as you (§12).
+- **Co-Registration Managers** — only if you're the Event Manager or that Version's Registration Manager (§8).
 - **Reports** — the Registration Manager reporting hub, same broadened access (§16).
 - **Tab Room** — available to a Tab Room Manager as well as you (§14).
-- **Web Registration** — available to a Web Registration Manager as well as you (§12).
+- **Rehearsal** — opens Ensemble Participation (§15). Available to you and a Tab Room Manager at any time, and to a Rehearsal Manager from when the Version is Closed until the Rehearsal date ends.
 - **Scorecard** — registration, adjudication, and selection figures for this Version, for Event Managers only (§13–§14).
 
 **Add Version** starts a new periodic run of this Event. If a prior Version exists, most of its configuration is **copied from the latest Version**: settings, dates, fees, requirements, documents, pitch files, Rooms, and invitations. You only fill in the new Version's Name, Short Name, and Senior Class Of. It starts in Sandbox, and the Obligations and Application start as drafts. Each date moves forward one year, at the same time of day, so review them against the new calendar. The latest Version's Event Managers carry over, and you become one too if you weren't already.
@@ -127,7 +128,7 @@ One entry per milestone; some have an end date. Some dates control access, and o
 | Adjudication | When named judges can access the adjudication pages, start to end. |
 | Tab Room | Reference only. Tab Room Managers can open the Tab Room at any time, but scores and cut-offs are locked while the Version is Closed. |
 | Participation Fee Payment | When online Participation payment is open, once the Version is Closed. Checks and cash can be recorded at any time. |
-| Rehearsal | Reference only. |
+| Rehearsal | When Rehearsal Managers can open Ensemble Participation: from when the Version is Closed until this date's end. With no end date, they keep access. |
 
 ### Fees
 
@@ -167,6 +168,8 @@ Two distinct things live on this tab:
 ### Roles
 
 Assign or remove the five generic version-scoped roles here: **Event Manager, Registration Manager, Web Registration Manager, Tab Room Manager, Rehearsal Manager.** (**Co-Registration Manager** is deliberately *not* assignable here — it has its own screen, §8, because it always comes bundled with a county assignment.) Search for a person by name, pick a role, and **Assign Role**. Assigning a role to a teacher also invites them to the Version. Only one Registration Manager is allowed per Version at a time — assigning a second is blocked until the first is removed. The Registration Manager's row also has an **Edit mail-to address** button for the physical mailing address printed on the Estimate Form (§18's FAQ has more on this).
+
+When the Event has more than one Ensemble, assigning a **Rehearsal Manager** also asks which Ensembles they cover: tick **All ensembles** (which includes any Ensemble you add later) or one or more Ensembles. A person can cover several Ensembles, and an Ensemble can have several Rehearsal Managers. Each Rehearsal Manager's row lists their Ensembles, and **Edit ensembles** changes them without removing the role. With only one Ensemble, nothing extra is asked.
 
 ## 7. Version Invitations
 
@@ -358,8 +361,14 @@ Five reports, available to you or the Tab Room Manager:
 - **Audition Scores** — one Voice Part's full per-judge, per-factor score table, best to worst. PDF only.
 - **Combined Audition Scores (Confidential)** — every Voice Part in one Ensemble (or "All" for every Ensemble at once) with full candidate identity shown. PDF/CSV; the "All Ensembles" export is large enough that it's generated in the background and emailed to you rather than downloaded immediately.
 - **Combined Audition Scores (Public)** — the same report with student/school/teacher identity stripped out, showing only candidate numbers. This is the version that gets auto-shared with teachers when "Share Results" (§6) is turned on.
-- **Ensemble Participation** — every accepted member of one Ensemble with contact info and the optional fields this Version collects. PDF/CSV.
+- **Ensemble Participation** — every accepted member of one Ensemble with contact info, their status, and the optional fields this Version collects. PDF/CSV, which list Accepted members only.
 - **Student Seniority** — for each currently accepted member of one Ensemble, whether they were also accepted in that same Ensemble's prior Versions (a cross-Version look-back), grouped by graduating class year. PDF/CSV.
+
+### Rehearsal Managers and member status
+
+A Rehearsal Manager works only on Ensemble Participation, reached with the **Rehearsal** button on the Event page (§5). They see only the Ensembles you gave them on Configure → Roles (§6), and only from when the Version is Closed until the Rehearsal date ends (§6, Dates).
+
+Once the Version is Closed, the **Status** column lets a Rehearsal Manager change a member of their Ensembles to **Declined**, **Withdrew**, or **Removed** (for example, for missing rehearsals), or back to **Accepted**. You and the Tab Room Manager can do the same for any Ensemble. The member stays on the page so a change can be undone, but leaves the PDF and CSV roster. A student who is no longer Accepted no longer owes the Participation fee; money already paid isn't refunded automatically.
 
 ## 16. Registration Manager reports
 
@@ -425,5 +434,7 @@ You won't personally do most registration-phase work — that's the teacher's an
 - **Lots of yellow, or a judge stuck near 0%, while judges are clearly working.** Judges who work by category score every candidate's first category before any score sheet is complete (§13). Progress jumps once they reach their last category.
 
 - **I need to replace a judge partway through.** Removing the original judge deletes the scores they've saved, after a warning (§10). Add the new judge and decide what should happen to the original scores before you remove anyone.
+
+- **A Rehearsal Manager says they can't open Ensemble Participation.** The Version must be Closed and the Rehearsal date's end must not have passed. If an Ensemble is missing from their list, check their Ensembles on Configure → Roles (§6).
 
 - **A Registration Manager can only be assigned once per Version.** Assigning a second is blocked until the first is removed — this keeps the Estimate Form's mail-to fallback address unambiguous.
