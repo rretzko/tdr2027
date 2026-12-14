@@ -303,7 +303,60 @@ when matching JSON text in SQL.
 Prefer an existing Founder screen or artisan command over tinker whenever one
 does the job (§14, §15).
 
-### 6.3 Never
+### 6.3 Backfilling Ensemble History (prior seasons)
+
+Tab Room → Ensemble Cut-offs shows, for each Version, the two seasons before
+it: the History tables, the pies' year switch and the "Compared with Prior
+Seasons" charts. The Scorecard's Selection tab and the analytics PDF compare
+each ensemble with the season before. All of these read the
+`ensemble_history` table: one row per ensemble, voice part and season
+(`season_year` is the senior class year, e.g. 2026, not a Version id).
+
+Close Audition writes the closing season's rows by itself. Backfill only for
+seasons that were never closed in TDR (the imported ones).
+
+1. **Find the counts.** Look at the prior season's Version first. If its
+   candidates have `status = 'accepted'` and an `accepted_ensemble_id`, the
+   counts are already in the database and need no scores (v86 did). If they
+   don't (v83 didn't), the only complete source is the old system or a
+   printed results list. Don't use the accepted columns in the legacy
+   `audition_results.csv` export: it's accurate but only about two-thirds
+   complete (155 of v86's 227 acceptances).
+2. **For a season or two, type them in.** On production, open Ensemble
+   Cut-offs for the current Version, fill in the History table and click
+   **Save** on each row. A blank cell deletes that row; a 0 is stored as 0.
+3. **For a season whose candidates have acceptances, copy them in one
+   statement** against the production database. This is what Close Audition
+   would have written (Accepted only, not Declined):
+
+   ```sql
+   INSERT INTO ensemble_history (ensemble_id, voice_part_id, season_year, accepted_count, created_at, updated_at)
+   SELECT accepted_ensemble_id, voice_part_id, <senior_class_of>, COUNT(*), NOW(), NOW()
+   FROM candidates
+   WHERE version_id = <prior version id>
+     AND status = 'accepted'
+     AND accepted_ensemble_id IS NOT NULL
+   GROUP BY accepted_ensemble_id, voice_part_id
+   ON DUPLICATE KEY UPDATE accepted_count = VALUES(accepted_count), updated_at = VALUES(updated_at);
+   ```
+
+   Run the `SELECT` part alone first and check the totals.
+4. **Moving rows entered locally to production:** export them as
+   `INSERT ... ON DUPLICATE KEY UPDATE` (the table is unique on ensemble,
+   voice part and season, so a re-run updates instead of failing). Before
+   running it, check that the ensemble ids mean the same thing on production:
+   `SELECT id, event_id, name FROM ensembles WHERE id IN (...);`.
+5. **Re-run the analytics snapshot** for every closed Version whose previous
+   season (`senior_class_of` − 1) you just filled:
+   `analytics:snapshot <version>`. The analytics PDF reads only the snapshot,
+   so until then its ensembles table shows "—". The Ensemble Cut-offs page
+   and the Scorecard's Selection tab read live and need nothing.
+
+Done on 2026-12-14: 2025 and 2026 for event 1 (Mixed and Treble Chorus,
+ensembles 4 and 5) and event 25 (High School and Middle School Chorus,
+ensembles 2 and 3), 48 rows; then snapshots for v88 and v93.
+
+### 6.4 Never
 
 - Run local seeders, tinker or tests against the production database.
 - Import a database dump between environments and expect encrypted columns to
@@ -530,7 +583,8 @@ the day-to-day work; the guides in `docs/user-guides/` describe their side.
 7. **Cut-offs and Finalize.** The EM sets ensemble cut-offs and clicks
    **Finalize**. Close Audition refuses while candidates are still Registered.
 8. **Close Audition.** Starts the analytics snapshot and the per-ensemble
-   participant CSVs, and creates a pending platform invoice.
+   participant CSVs, records the season's accepted counts in Ensemble History
+   (next year's comparisons), and creates a pending platform invoice.
 9. **Invoice.** About 24 hours later the invoice emails to the Version's EMs
    (Net 30, from MFR Holdings, LLC). Founder → Invoices: resend, mark paid,
    send a test to the Founder only. An invoice held for a missing Candidate
@@ -573,6 +627,7 @@ user, so "by" in history means "account used".
 | A judge's progress looks stuck at 0% on the Scorecard, or lots of yellow in the Tab Room | The judge is working by category on the Adjudicate page (`adjudication_events.score_category_id` set on their recent opens). Full sheets only count once their last category is in | Nothing to fix. Room Progress fills in as they reach their last category |
 | Analytics snapshot missing | Version closed before the feature existed | `analytics:snapshot <version>` |
 | Analytics report PDF shows "—" under **Time on task** in How the judges scored | The Version's snapshot was captured before 2026-12-09, when time on task was added | `analytics:snapshot <version>`. It replaces the snapshot and keeps its as-of date. v93 was re-run on 2026-12-09 |
+| Ensemble Cut-offs History is blank for a prior season, or the analytics PDF shows "—" for last season's ensemble totals | `ensemble_history` rows for that `season_year`; a season imported rather than closed in TDR has none | Backfill (§6.3), then `analytics:snapshot <version>` |
 | Pitch files missing | S3 versioning | Restore by removing the delete marker |
 | Staging page errors that local doesn't | `migrate:status --pending` on staging | Run the migrations |
 | "Page expired" in production | CloudWatch logs (§8) | Fix the underlying error |
