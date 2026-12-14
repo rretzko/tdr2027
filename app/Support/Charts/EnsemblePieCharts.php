@@ -17,12 +17,14 @@ use Illuminate\Support\Collection;
 final class EnsemblePieCharts
 {
     /**
-     * The fixed categorical palette, assigned to Voice Parts in their
-     * Version order (availableVoiceParts()). Ensemble Cut-offs also uses it
-     * for Ensemble colors. Slices carry a label, hover readout and an
-     * accessible name, so identity never rests on hue alone.
+     * The fixed categorical palette. Within each pie it's assigned to the
+     * Ensemble's own Voice Parts in Version order (see colorsFor()), so an
+     * Ensemble of up to eight Voice Parts never repeats a color. Ensemble
+     * Cut-offs also uses it for Ensemble colors. Slices carry a label,
+     * hover readout and an accessible name, so identity never rests on hue
+     * alone.
      */
-    public const PALETTE = ['#3b82f6', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#14b8a6'];
+    public const PALETTE = ['#3b82f6', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#14b8a6', '#ca8a04', '#ec4899'];
 
     /**
      * @param  Collection<int, Ensemble>  $ensembles  in the Version's Ensemble order
@@ -32,11 +34,38 @@ final class EnsemblePieCharts
      */
     public static function build(Collection $ensembles, Collection $voiceParts, array $counts): Collection
     {
-        $voicePartColors = $voiceParts->values()->mapWithKeys(fn (VoicePart $voicePart, int $index): array => [
-            $voicePart->id => self::PALETTE[$index % count(self::PALETTE)],
-        ]);
+        return $ensembles->values()->map(function (Ensemble $ensemble) use ($voiceParts, $counts): array {
+            $ensembleCounts = $counts[$ensemble->id] ?? [];
 
-        return $ensembles->values()->map(fn (Ensemble $ensemble): array => self::pie($ensemble, $voiceParts, $voicePartColors, $counts[$ensemble->id] ?? []));
+            // The Ensemble's configured Voice Parts (so a Voice Part keeps
+            // its color from year to year in the pies' year selector), then
+            // any counted Voice Part outside that configuration, all in
+            // Version order.
+            $configured = $ensemble->voiceParts->pluck('id')->all();
+            $ids = $voiceParts
+                ->filter(fn (VoicePart $voicePart): bool => in_array($voicePart->id, $configured, true) || ($ensembleCounts[$voicePart->id] ?? 0) > 0)
+                ->pluck('id')
+                ->all();
+
+            return self::pie($ensemble, $voiceParts, self::colorsFor($ids), $ensembleCounts);
+        });
+    }
+
+    /**
+     * Palette colors for one pie's Voice Parts, in the order given. Cycles
+     * only past eight Voice Parts.
+     *
+     * @param  list<int|string>  $voicePartIds
+     * @return array<int|string, string>
+     */
+    public static function colorsFor(array $voicePartIds): array
+    {
+        $colors = [];
+        foreach ($voicePartIds as $index => $id) {
+            $colors[$id] = self::PALETTE[$index % count(self::PALETTE)];
+        }
+
+        return $colors;
     }
 
     /**
@@ -47,11 +76,11 @@ final class EnsemblePieCharts
      * the exact count/percent stays reachable via hover/focus.
      *
      * @param  Collection<int, VoicePart>  $voiceParts
-     * @param  Collection<int, string>  $voicePartColors
+     * @param  array<int|string, string>  $voicePartColors  voice_part_id => color
      * @param  array<int, int>  $counts  voice_part_id => count
      * @return array{ensemble: Ensemble, total: int, slices: list<array{voicePart: VoicePart, count: int, percent: string, color: string, path: string, labelX: float, labelY: float, showLabel: bool, labelColor: string}>}
      */
-    private static function pie(Ensemble $ensemble, Collection $voiceParts, Collection $voicePartColors, array $counts): array
+    private static function pie(Ensemble $ensemble, Collection $voiceParts, array $voicePartColors, array $counts): array
     {
         $total = array_sum($counts);
         $cx = 100.0;

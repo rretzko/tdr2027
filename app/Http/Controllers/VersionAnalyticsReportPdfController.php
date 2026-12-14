@@ -74,22 +74,30 @@ class VersionAnalyticsReportPdfController extends Controller
     private function pies(array $selection): array
     {
         $voiceParts = collect($selection['voiceParts'] ?? [])->values();
-        $colors = $voiceParts->mapWithKeys(fn (array $voicePart, int $index): array => [
-            $voicePart['id'] => EnsemblePieCharts::PALETTE[$index % count(EnsemblePieCharts::PALETTE)],
-        ]);
         $accepted = collect($selection['accepted'] ?? []);
 
         $pies = [];
         foreach ($selection['ensembles'] ?? [] as $ensemble) {
             $rows = $accepted->where('ensembleId', $ensemble['id']);
-            $slices = $voiceParts
+            $counted = $voiceParts
                 ->map(fn (array $voicePart): array => [
-                    'label' => (string) $voicePart['abbr'],
+                    'voicePart' => $voicePart,
                     'count' => (int) $rows->where('voicePartId', $voicePart['id'])->sum('count'),
-                    'color' => (string) $colors[$voicePart['id']],
                 ])
-                ->filter(fn (array $slice): bool => $slice['count'] > 0)
-                ->values()
+                ->filter(fn (array $row): bool => $row['count'] > 0)
+                ->values();
+
+            // Colors per pie, over this Ensemble's counted Voice Parts, so
+            // a four-part Ensemble never repeats a color (a snapshot is
+            // final, so there's no year-to-year stability to keep).
+            $colors = EnsemblePieCharts::colorsFor($counted->map(fn (array $row): int|string => $row['voicePart']['id'])->all());
+
+            $slices = $counted
+                ->map(fn (array $row): array => [
+                    'label' => (string) $row['voicePart']['abbr'],
+                    'count' => $row['count'],
+                    'color' => $colors[$row['voicePart']['id']],
+                ])
                 ->all();
 
             $total = array_sum(array_column($slices, 'count'));

@@ -495,6 +495,7 @@ test('Ensemble Breakdown compares this season with every prior season that has H
     ['manager' => $manager, 'version' => $version, 'voicePart' => $voicePart, 'ensemble' => $ensemble] = makeEnsembleCutoffScenario(CutoffStrategy::PerVoicePartPerEnsemble);
     $current = $version->senior_class_of;
     [$lastYear, $yearBefore] = [$current - 1, $current - 2];
+    $ensemble->update(['abbreviation' => 'mx']); // stored lower-case, shown upper-case
 
     // No History yet: no comparison section.
     Livewire::actingAs($manager)
@@ -513,7 +514,7 @@ test('Ensemble Breakdown compares this season with every prior season that has H
         ->assertSee("Change is from {$lastYear}.")
         ->assertSee('Total Accepted')
         ->assertSee("{$ensemble->name}: 4 in {$yearBefore}, 5 in {$lastYear}, 2 in {$current} (−3)")
-        ->assertSeeHtml('>'.e($ensemble->abbreviation).'</text>');
+        ->assertSeeHtml('>MX</text>');
 });
 
 test('the Ensemble Breakdown pies offer a year selector for prior seasons with History', function () {
