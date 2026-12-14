@@ -66,15 +66,34 @@
         <flux:heading size="lg" class="mb-3">Ensemble Breakdown</flux:heading>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {{-- This season's pies. History gets this season's counts
-                 automatically when the audition is closed (VersionEdit's
-                 general Status field → EnsembleHistoryService::
-                 recordCurrentSeason()) — no manual save here, so late
-                 corrections after a reopen are never missed. --}}
-            <div>
-                <flux:subheading class="mb-2">This Season</flux:subheading>
+            {{-- This season's pies, with a client-side year selector for
+                 each prior season that has saved History. History gets
+                 this season's counts automatically when the audition is
+                 closed (VersionEdit's general Status field →
+                 EnsembleHistoryService::recordCurrentSeason()) — no manual
+                 save here, so late corrections after a reopen are never
+                 missed. --}}
+            <div x-data="{ pieYear: '{{ $version->senior_class_of }}' }">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <flux:subheading>
+                        <span x-show="pieYear === '{{ $version->senior_class_of }}'">This Season</span>
+                        <span x-show="pieYear !== '{{ $version->senior_class_of }}'" x-cloak x-text="pieYear + ' Season'"></span>
+                    </flux:subheading>
 
-                <x-ensemble-pie-charts :charts="$pieCharts" />
+                    @if (count($pieChartsByYear) > 1)
+                        <flux:radio.group x-model="pieYear" variant="segmented" size="sm" aria-label="Season">
+                            @foreach (collect($pieChartsByYear)->keys()->sort() as $year)
+                                <flux:radio value="{{ $year }}" label="{{ $year }}" />
+                            @endforeach
+                        </flux:radio.group>
+                    @endif
+                </div>
+
+                @foreach ($pieChartsByYear as $year => $charts)
+                    <div x-show="pieYear === '{{ $year }}'" @if (! $loop->first) x-cloak @endif wire:key="pies-{{ $year }}">
+                        <x-ensemble-pie-charts :charts="$charts" :key-prefix="'pie-'.$year" />
+                    </div>
+                @endforeach
             </div>
 
             {{-- History — manual entry, one compact table per prior season
@@ -136,6 +155,18 @@
                 @endforeach
             </div>
         </div>
+
+        {{-- This season beside the prior seasons with saved History, per
+             Ensemble and Voice Part (EnsembleSeasonComparison). Hidden
+             until this season has accepted candidates and a prior season
+             has History. --}}
+        @if ($seasonComparison !== null)
+            <div class="mt-6 pt-4 border-t border-zinc-200 dark:border-zinc-700">
+                <flux:subheading class="mb-2">Compared with Prior Seasons</flux:subheading>
+
+                <x-ensemble-season-comparison :comparison="$seasonComparison" />
+            </div>
+        @endif
     </flux:card>
 
     {{-- Score Cut-offs — every Voice Part side by side in one shared-scroll
