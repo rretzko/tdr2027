@@ -23,6 +23,108 @@
             <span class="text-zinc-500 dark:text-zinc-400">Change is from {{ $comparison['changeFromYear'] }}.</span>
         </div>
 
+        {{-- Total accepted per Ensemble, one column per season, value on
+             each cap. Its own scale: totals dwarf any one Voice Part. The x-axis
+             uses ensembles.abbreviation (full name in the hover readout
+             and accessible name), falling back to the name if blank. --}}
+        @php $totals = $comparison['totals']; @endphp
+        <div class="mb-6">
+            <flux:text class="font-semibold mb-2">Total Accepted</flux:text>
+
+            <div class="overflow-x-auto">
+                <svg
+                    viewBox="0 0 {{ $totals['width'] }} {{ $totals['height'] }}"
+                    width="{{ $totals['width'] }}"
+                    height="{{ $totals['height'] }}"
+                    class="max-w-none"
+                    role="img"
+                    aria-label="Total accepted per ensemble, {{ collect($comparison['seasons'])->pluck('year')->implode(', ') }}"
+                >
+                    @foreach ($totals['ticks'] as $tick)
+                        <line
+                            x1="{{ $axisWidth }}"
+                            x2="{{ $totals['width'] }}"
+                            y1="{{ $tick['y'] }}"
+                            y2="{{ $tick['y'] }}"
+                            class="stroke-zinc-200 dark:stroke-zinc-700"
+                            stroke-width="1"
+                        />
+                        <text
+                            x="{{ $axisWidth - 6 }}"
+                            y="{{ $tick['y'] }}"
+                            text-anchor="end"
+                            dominant-baseline="central"
+                            class="fill-zinc-500 dark:fill-zinc-400 text-[11px] tabular-nums"
+                        >{{ $tick['value'] }}</text>
+                    @endforeach
+
+                    @foreach ($totals['groups'] as $group)
+                        @php
+                            $readout = $group['ensemble']->name.': '
+                                .collect($group['bars'])->map(fn ($bar) => "{$bar['count']} in {$bar['year']}")->implode(', ')
+                                ." ({$group['change']})";
+                            $groupKey = "total-{$group['ensemble']->id}";
+                        @endphp
+                        <g
+                            class="transition-opacity"
+                            :class="hovered && hovered.key !== @js($groupKey) ? 'opacity-50' : ''"
+                        >
+                            @foreach ($group['bars'] as $bar)
+                                @if ($bar['path'])
+                                    <path d="{{ $bar['path'] }}" class="{{ $bar['fillClass'] }}" />
+                                @endif
+                                <text
+                                    x="{{ $bar['labelX'] }}"
+                                    y="{{ $bar['labelY'] }}"
+                                    text-anchor="middle"
+                                    class="fill-zinc-600 dark:fill-zinc-300 text-[11px] tabular-nums"
+                                >{{ $bar['count'] }}</text>
+                            @endforeach
+                        </g>
+
+                        <text
+                            x="{{ $group['centerX'] }}"
+                            y="{{ $totals['baselineY'] + 14 }}"
+                            text-anchor="middle"
+                            class="fill-zinc-600 dark:fill-zinc-300 text-[11px] font-semibold"
+                        >{{ $group['ensemble']->abbreviation ?: $group['ensemble']->name }}</text>
+                        <text
+                            x="{{ $group['centerX'] }}"
+                            y="{{ $totals['baselineY'] + 28 }}"
+                            text-anchor="middle"
+                            class="fill-zinc-500 dark:fill-zinc-400 text-[11px] tabular-nums"
+                        >{{ $group['change'] }}</text>
+
+                        <rect
+                            x="{{ $group['centerX'] - $totals['groupWidth'] / 2 }}"
+                            y="0"
+                            width="{{ $totals['groupWidth'] }}"
+                            height="{{ $totals['height'] }}"
+                            fill="transparent"
+                            tabindex="0"
+                            role="img"
+                            aria-label="{{ $readout }}"
+                            class="outline-none"
+                            x-on:mouseenter="hovered = { key: @js($groupKey), text: @js($readout) }"
+                            x-on:mouseleave="hovered = null"
+                            x-on:focus="hovered = { key: @js($groupKey), text: @js($readout) }"
+                            x-on:blur="hovered = null"
+                        ><title>{{ $readout }}</title></rect>
+                    @endforeach
+
+                    <line
+                        x1="{{ $axisWidth }}"
+                        x2="{{ $totals['width'] }}"
+                        y1="{{ $totals['baselineY'] }}"
+                        y2="{{ $totals['baselineY'] }}"
+                        class="stroke-zinc-300 dark:stroke-zinc-600"
+                        stroke-width="1"
+                    />
+                </svg>
+            </div>
+        </div>
+
+        <flux:text class="font-semibold mb-2">By Voice Part</flux:text>
         <div class="flex flex-wrap gap-8">
             @foreach ($comparison['ensembles'] as $chart)
                 <div wire:key="season-comparison-{{ $chart['ensemble']->id }}">

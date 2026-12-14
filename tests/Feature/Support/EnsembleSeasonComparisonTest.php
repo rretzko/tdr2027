@@ -66,6 +66,16 @@ test('draws every prior season with History beside this season, oldest first', f
 
     // Shared scale: max 22 rounds up to a clean 24 with a whole midpoint.
     expect(array_column($comparison['ticks'], 'value'))->toBe([0, 12, 24]);
+
+    // Totals chart: one group per Ensemble, one column per season, oldest
+    // first, on its own scale (max total 30 → 30).
+    $totals = $comparison['totals'];
+    expect($totals['groups'])->toHaveCount(2);
+    expect(array_column($totals['groups'][0]['bars'], 'count'))->toBe([19, 30, 30]);
+    expect(array_column($totals['groups'][1]['bars'], 'count'))->toBe([20, 22, 21]);
+    expect(array_column($totals['groups'][1]['bars'], 'year'))->toBe([2025, 2026, 2027]);
+    expect($totals['groups'][1]['change'])->toBe('−1');
+    expect(array_column($totals['ticks'], 'value'))->toBe([0, 15, 30]);
 });
 
 test('a prior season without History is skipped, and the change is from the most recent one drawn', function () {

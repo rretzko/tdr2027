@@ -39,6 +39,17 @@ final class EnsembleSeasonComparison
     /** Room under the baseline for the Voice Part label and the change. */
     public const BOTTOM_PAD = 36.0;
 
+    /** The Ensemble totals chart: wider columns, value labels on the caps. */
+    public const TOTALS_BAR_WIDTH = 22.0;
+
+    public const TOTALS_GROUP_PADDING = 18.0;
+
+    /** Room above the tallest column for its cap label. */
+    public const TOTALS_TOP_PAD = 18.0;
+
+    /** Room under the baseline for the Ensemble name and the change. */
+    public const TOTALS_BOTTOM_PAD = 36.0;
+
     /**
      * Column fill classes, light + dark as one literal each (Tailwind
      * must see them whole). Prior seasons, most recent first.
@@ -64,7 +75,7 @@ final class EnsembleSeasonComparison
      * @param  array<int, array<int, int>>  $currentCounts  ensemble_id => voice_part_id => accepted count
      * @param  array<int, array<int, array<int, int>>>  $historyGrid  ensemble_id => season_year => voice_part_id => count
      * @param  list<int>  $priorSeasonYears  most recent first
-     * @return array{seasons: list<array{year: int, current: bool, fillClass: string, swatchClass: string}>, changeFromYear: int, ensembles: list<array<string, mixed>>, ticks: list<array{value: int, y: float}>, groupWidth: float}|null
+     * @return array{seasons: list<array{year: int, current: bool, fillClass: string, swatchClass: string}>, changeFromYear: int, ensembles: list<array<string, mixed>>, ticks: list<array{value: int, y: float}>, groupWidth: float, totals: array{groups: list<array<string, mixed>>, ticks: list<array{value: int, y: float}>, width: float, height: float, baselineY: float, groupWidth: float}}|null
      */
     public static function build(Collection $ensembles, Collection $voiceParts, int $currentYear, array $currentCounts, array $historyGrid, array $priorSeasonYears): ?array
     {
@@ -136,6 +147,71 @@ final class EnsembleSeasonComparison
                 fn (int $value): array => ['value' => $value, 'y' => self::y($value, $scaleMax)],
                 [0, intdiv($scaleMax, 2), $scaleMax],
             ),
+            'groupWidth' => $groupWidth,
+            'totals' => self::totalsChart($charts, $seasons),
+        ];
+    }
+
+    /**
+     * One group per Ensemble, one column per season (same order and fills
+     * as the Voice Part charts), each column's total printed on its cap.
+     * Its own y-scale: totals are several times any one Voice Part.
+     *
+     * @param  list<array<string, mixed>>  $charts  from chart(), in Ensemble order
+     * @param  list<array{year: int, current: bool, fillClass: string, swatchClass: string, counts: array<int, array<int, int>>}>  $seasons
+     * @return array{groups: list<array<string, mixed>>, ticks: list<array{value: int, y: float}>, width: float, height: float, baselineY: float, groupWidth: float}
+     */
+    private static function totalsChart(array $charts, array $seasons): array
+    {
+        $max = 0;
+        foreach ($charts as $chart) {
+            $max = max($max, max($chart['totals']));
+        }
+        $scaleMax = self::niceMax($max);
+
+        $y = fn (int $value): float => self::TOTALS_TOP_PAD + self::PLOT_HEIGHT * (1 - $value / $scaleMax);
+        $baseline = $y(0);
+
+        $groupWidth = count($seasons) * self::TOTALS_BAR_WIDTH + (count($seasons) - 1) * self::BAR_GAP + self::TOTALS_GROUP_PADDING * 2;
+        $x = self::AXIS_WIDTH;
+        $groups = [];
+
+        foreach ($charts as $chart) {
+            $left = $x + self::TOTALS_GROUP_PADDING;
+            $bars = [];
+
+            foreach ($seasons as $season) {
+                $value = (int) $chart['totals'][$season['year']];
+                $bars[] = [
+                    'year' => $season['year'],
+                    'count' => $value,
+                    'fillClass' => $season['fillClass'],
+                    'path' => self::columnPath($left, self::TOTALS_BAR_WIDTH, $baseline, $y($value)),
+                    'labelX' => $left + self::TOTALS_BAR_WIDTH / 2,
+                    'labelY' => $y($value) - 5,
+                ];
+                $left += self::TOTALS_BAR_WIDTH + self::BAR_GAP;
+            }
+
+            $groups[] = [
+                'ensemble' => $chart['ensemble'],
+                'bars' => $bars,
+                'change' => $chart['change'],
+                'centerX' => $x + $groupWidth / 2,
+            ];
+
+            $x += $groupWidth;
+        }
+
+        return [
+            'groups' => $groups,
+            'ticks' => array_map(
+                fn (int $value): array => ['value' => $value, 'y' => $y($value)],
+                [0, intdiv($scaleMax, 2), $scaleMax],
+            ),
+            'width' => $x + 4,
+            'height' => self::TOTALS_TOP_PAD + self::PLOT_HEIGHT + self::TOTALS_BOTTOM_PAD,
+            'baselineY' => $baseline,
             'groupWidth' => $groupWidth,
         ];
     }
@@ -226,9 +302,19 @@ final class EnsembleSeasonComparison
             return null;
         }
 
-        $base = self::y(0, $scaleMax);
-        $top = self::y($value, $scaleMax);
-        $w = self::BAR_WIDTH;
+        return self::columnPath($left, self::BAR_WIDTH, self::y(0, $scaleMax), self::y($value, $scaleMax));
+    }
+
+    /**
+     * A column from $base up to $top with a 4px rounded top and a square
+     * base. Null when there's no height to draw.
+     */
+    private static function columnPath(float $left, float $w, float $base, float $top): ?string
+    {
+        if ($base - $top <= 0) {
+            return null;
+        }
+
         $r = min(4.0, $w / 2, $base - $top);
 
         return sprintf(
