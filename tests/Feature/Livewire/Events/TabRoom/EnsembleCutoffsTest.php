@@ -490,3 +490,52 @@ test('History rows stay editable on a closed version', function () {
         ->call('saveHistoryRow', $ensemble->id, $year)
         ->assertOk();
 });
+
+test('Ensemble Breakdown compares this season with every prior season that has History', function () {
+    ['manager' => $manager, 'version' => $version, 'voicePart' => $voicePart, 'ensemble' => $ensemble] = makeEnsembleCutoffScenario(CutoffStrategy::PerVoicePartPerEnsemble);
+    $current = $version->senior_class_of;
+    [$lastYear, $yearBefore] = [$current - 1, $current - 2];
+
+    // No History yet: no comparison section.
+    Livewire::actingAs($manager)
+        ->test(EnsembleCutoffs::class, ['version' => $version])
+        ->call('applyCutoff', $voicePart->id, 30)
+        ->assertDontSee('Compared with Prior Seasons');
+
+    EnsembleHistory::create(['ensemble_id' => $ensemble->id, 'voice_part_id' => $voicePart->id, 'season_year' => $lastYear, 'accepted_count' => 5]);
+    EnsembleHistory::create(['ensemble_id' => $ensemble->id, 'voice_part_id' => $voicePart->id, 'season_year' => $yearBefore, 'accepted_count' => 4]);
+
+    Livewire::actingAs($manager)
+        ->test(EnsembleCutoffs::class, ['version' => $version])
+        ->assertSee('Compared with Prior Seasons')
+        ->assertSee("{$yearBefore}: 4 · {$lastYear}: 5 · {$current}: 2 (−3)")
+        ->assertSee("{$voicePart->abbr}: 4 in {$yearBefore}, 5 in {$lastYear}, 2 in {$current} (−3)")
+        ->assertSee("Change is from {$lastYear}.");
+});
+
+test('the Ensemble Breakdown pies offer a year selector for prior seasons with History', function () {
+    ['manager' => $manager, 'version' => $version, 'voicePart' => $voicePart, 'ensemble' => $ensemble] = makeEnsembleCutoffScenario(CutoffStrategy::PerVoicePartPerEnsemble);
+    $current = $version->senior_class_of;
+    $lastYear = $current - 1;
+
+    // This season only: no selector.
+    $html = Livewire::actingAs($manager)
+        ->test(EnsembleCutoffs::class, ['version' => $version])
+        ->call('applyCutoff', $voicePart->id, 30)
+        ->html();
+    expect($html)->not->toContain('x-model="pieYear"');
+
+    EnsembleHistory::create(['ensemble_id' => $ensemble->id, 'voice_part_id' => $voicePart->id, 'season_year' => $lastYear, 'accepted_count' => 5]);
+
+    $html = Livewire::actingAs($manager)
+        ->test(EnsembleCutoffs::class, ['version' => $version])
+        ->assertSee('5 accepted') // last season's pie, from History
+        ->assertSee('2 accepted') // this season's pie
+        ->html();
+
+    expect($html)->toContain('x-model="pieYear"');
+    expect($html)->toContain("x-show=\"pieYear === '{$lastYear}'\"");
+    expect($html)->toContain("x-show=\"pieYear === '{$current}'\"");
+    // Year 2 back has no History, so it gets no pie or selector option.
+    expect($html)->not->toContain("x-show=\"pieYear === '".($current - 2)."'\"");
+});

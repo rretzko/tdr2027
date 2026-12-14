@@ -1,4 +1,4 @@
-@props(['charts'])
+@props(['charts', 'keyPrefix' => 'pie'])
 
 {{-- One pie per Ensemble (App\Support\Charts\EnsemblePieCharts). Every
      slice's exact count/percent is reachable via hover/focus and its
@@ -7,7 +7,7 @@
     <div class="flex flex-wrap gap-8">
         @foreach ($charts as $chart)
             @continue($chart['total'] === 0)
-            <div class="flex flex-col items-center" x-data="{ hovered: null }" wire:key="pie-{{ $chart['ensemble']->id }}">
+            <div class="flex flex-col items-center" x-data="{ hovered: null }" wire:key="{{ $keyPrefix }}-{{ $chart['ensemble']->id }}">
                 <flux:text class="font-semibold">{{ $chart['ensemble']->name }}</flux:text>
                 <flux:text size="sm" class="text-zinc-500 mb-2">{{ $chart['total'] }} accepted</flux:text>
 
