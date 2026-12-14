@@ -327,7 +327,7 @@ Requires a Cut-off Strategy on the General tab (§6) — otherwise this page won
 
 Tied candidates always move together — ties are never split. A decided Voice Part collapses to a "Resolved" summary; **Reopen** only expands it again and changes nothing. You can re-run cut-offs as often as you need before closing, and clicking a different score re-decides that Voice Part, including moving accepted candidates back out. If scores change after a cut-off, re-apply it. Cut-offs are locked while the Version is Closed.
 
-The page also shows accepted counts, a pie chart per Ensemble, and a History panel. Past seasons can be typed in; the current season is recorded for you when you close.
+Below the cut-offs, **Ensemble Breakdown** shows this season's accepted candidates as a pie per Ensemble, by voice part, and a **History** table for the two seasons before. Type a past season's counts in and click **Save** on that row; clearing a cell and saving removes it. You only need to type in seasons that weren't closed in TheDirectorsRoom.com: closing records the season for you. Once a past season has counts, a year switch beside the pies shows that season's pies, and **Compared with Prior Seasons** charts each Ensemble's total accepted and its count by voice part for each season side by side, with the change from last season.
 
 ### Close Audition
 
@@ -337,7 +337,7 @@ When a Cut-off Strategy is set, closing is refused while any Registered candidat
 
 Closing also:
 
-- Records this season's accepted counts in the Ensemble Cut-offs History panel.
+- Records this season's accepted counts in the Ensemble Cut-offs History table.
 - Captures the Version's analytics, which adds **Download analytics report** to the Scorecard.
 - Builds the Ensemble Participants CSVs (§16, Downloads).
 - Prepares the public combined scores for teachers, if Share Results is on.
@@ -347,7 +347,7 @@ Closing also:
 
 ### After the audition: the Scorecard
 
-The Scorecard's **Registration** tab shows current figures, weekly trends, when students registered, and which schools returned, along with students still Pending after the Postmark Deadline. Event Managers are emailed its headline figures each Monday until adjudication begins. The **Selection** tab fills in once cut-offs are applied: outcomes, how close each cut-off was, and how scores were distributed. Once the analytics are captured, **Download analytics report** gives you a PDF of all three tabs' findings.
+The Scorecard's **Registration** tab shows current figures, weekly trends, when students registered, and which schools returned, along with students still Pending after the Postmark Deadline. Event Managers are emailed its headline figures each Monday until adjudication begins. The **Selection** tab fills in once cut-offs are applied: outcomes, each Ensemble's total against last season's (from the History table), how close each cut-off was, and how scores were distributed. Once the analytics are captured, **Download analytics report** gives you a PDF of all three tabs' findings.
 
 ## 15. Tab Room Reports
 
@@ -406,6 +406,8 @@ You won't personally do most registration-phase work — that's the teacher's an
 - **Reopening after Close doesn't undo acceptances.** Reopen only hides results from teachers again (for a correction window) and flips the Version back to Active — it never reverses any candidate's accept/not-accept decision. Make a correction with Ensemble Cut-offs or Add/Edit Scores, then close again. It also cancels the platform invoice if that hasn't been sent.
 
 - **Close Audition was refused.** Some Registered candidates are still undecided. The page lists them by voice part; finalize or apply the missing cut-offs, then close again (§14).
+
+- **Last season's ensemble totals are blank.** On the Selection tab and in the analytics report, last season comes from the Ensemble Cut-offs History table. Fill it in (§14). The Selection tab updates at once; the analytics report keeps what was captured at close, so ask the Founder to refresh it.
 
 - **My Version won't activate.** Finish the before-registration items on the Setup checklist (§4).
 
