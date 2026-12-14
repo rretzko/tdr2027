@@ -590,7 +590,11 @@ the day-to-day work; the guides in `docs/user-guides/` describe their side.
    send a test to the Founder only. An invoice held for a missing Candidate
    date needs the date set, then Resend.
 10. **After results.** Families may decline; refunds are the EM's call. The
-    analytics PDF is on the Scorecard.
+    analytics PDF is on the Scorecard. Rehearsal Managers can open Ensemble
+    Participation for their ensembles from Close until the Rehearsal date's
+    end, and set members to Declined, Withdrew or Removed (or back to
+    Accepted). A member who is no longer Accepted stops owing the
+    Participation fee.
 11. **Annual reset.** Before the next season, Founder → Teacher Verification →
     **Annual Reset & Send Emails** un-verifies teachers' school emails and asks
     them to re-verify. Their students stay linked.
@@ -623,6 +627,8 @@ user, so "by" in history means "account used".
 | Voice part not offered for the student's grade | `candidates:voice-part-mismatches` | Dry run, then repair |
 | "err" in Tab Room reports, or results missing | Candidate status counts: still Registered means undecided | Reopen, Finalize cut-offs, Close again |
 | Ensemble CSVs missing after Close | Reports → Downloads | Regenerate |
+| Rehearsal Manager can't open Ensemble Participation, or an ensemble is missing | Version is Closed; Rehearsal date `end_at` not passed; `rehearsal_manager_ensembles` rows for the user and Version (`ensemble_id` NULL = all ensembles) | EM sets ensembles with Configure → Roles → **Edit ensembles**, or extends the Rehearsal date. Existing Rehearsal Managers were given all ensembles on 2026-12-14 |
+| A student dropped off the Ensemble Participation PDF/CSV | Candidate status: Declined, Withdrew or Removed (set on the page by a Rehearsal Manager or EM) | Set back to Accepted on the page if it was a mistake |
 | Teacher cell missing on the Ensemble Participation report (page, PDF or CSV) | Version settings → Other → **Teacher Cell** checkbox; the teacher's account cell phone | Tick the checkbox, or have the teacher add a cell. When on, it shows under the teacher's email (CSV: Teacher Cell column) |
 | A judge's progress looks stuck at 0% on the Scorecard, or lots of yellow in the Tab Room | The judge is working by category on the Adjudicate page (`adjudication_events.score_category_id` set on their recent opens). Full sheets only count once their last category is in | Nothing to fix. Room Progress fills in as they reach their last category |
 | Analytics snapshot missing | Version closed before the feature existed | `analytics:snapshot <version>` |
