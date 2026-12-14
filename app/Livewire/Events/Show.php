@@ -281,6 +281,12 @@ class Show extends Component
             'versionTabRoomAccess' => $versions->mapWithKeys(
                 fn (Version $version): array => [$version->id => $service->canManageTabRoom(Auth::user(), $version)],
             ),
+            // Rehearsal button (Ensemble Participation): everyone who can open
+            // it — Founder/Event Manager/Tab Room Manager any time, a
+            // Rehearsal Manager only while the rehearsal window is open.
+            'versionRehearsalAccess' => $versions->mapWithKeys(
+                fn (Version $version): array => [$version->id => $service->canViewEnsembleParticipation(Auth::user(), $version)],
+            ),
             // Web Registration button: everyone who can open the page —
             // full access (Event Manager / Web Registration Manager, §5.11)
             // plus Registration / Co-Registration Managers, who see only its

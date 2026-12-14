@@ -487,15 +487,17 @@ final class TabRoomReportService
      * Every Candidate accepted into $ensemble, with student contact info,
      * school, teacher, emergency contact, voice part, grand total, and
      * grade/class_of — Tab Room Module.docx's Ensemble Participation report
-     * columns.
+     * columns. $includeLeft adds those accepted into $ensemble who later
+     * Declined, Withdrew or were Removed (the page lists them so a status
+     * change can be undone; the CSV/PDF roster does not).
      *
      * @return Collection<int, array{candidate: Candidate, total: int}>
      */
-    public function ensembleParticipationRows(Version $version, Ensemble $ensemble, EnsembleCutoffService $cutoffs): Collection
+    public function ensembleParticipationRows(Version $version, Ensemble $ensemble, EnsembleCutoffService $cutoffs, bool $includeLeft = false): Collection
     {
         $cached = collect(TabRoomReportCache::remember(
             $version,
-            "ensemble_participation_rows:{$ensemble->id}",
+            "ensemble_participation_rows_v2:{$ensemble->id}",
             fn () => $this->computeEnsembleParticipationRows($version, $ensemble, $cutoffs)->all(),
         ));
 
@@ -512,6 +514,8 @@ final class TabRoomReportService
                 return $candidate === null ? null : ['candidate' => $candidate, 'total' => $row['total']];
             })
             ->filter()
+            ->filter(fn (array $row): bool => $includeLeft
+                || $row['candidate']->getRawOriginal('status') === CandidateStatus::Accepted->value)
             ->values();
     }
 
@@ -522,7 +526,7 @@ final class TabRoomReportService
     {
         $candidates = Candidate::where('version_id', $version->id)
             ->where('accepted_ensemble_id', $ensemble->id)
-            ->where('status', CandidateStatus::Accepted)
+            ->whereIn('status', CandidateStatus::postSelectionStates())
             ->with(['student.user', 'voicePart'])
             ->get();
 

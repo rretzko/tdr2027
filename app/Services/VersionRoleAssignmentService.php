@@ -8,7 +8,9 @@ use App\Enums\EventStatus;
 use App\Enums\VersionDateType;
 use App\Enums\VersionInvitationStatus;
 use App\Models\CoRegistrationManagerCounty;
+use App\Models\Ensemble;
 use App\Models\Event;
+use App\Models\RehearsalManagerEnsemble;
 use App\Models\RoomJudge;
 use App\Models\User;
 use App\Models\Version;
@@ -580,6 +582,14 @@ final class VersionRoleAssignmentService
             $targetUser->assignRole($roleName);
         });
 
+        // A Rehearsal Manager with no ensemble rows would see nothing; one
+        // assigned without a choice covers every Ensemble (NULL row).
+        // assignRehearsalManager() then narrows it when the caller chose.
+        if ($roleName === 'Rehearsal Manager'
+            && ! RehearsalManagerEnsemble::where('version_id', $version->id)->where('user_id', $targetUser->id)->exists()) {
+            $this->writeRehearsalManagerEnsembles($version, $targetUser, null);
+        }
+
         $this->inviteToVersion($targetUser, $version, $actingUser);
         $this->autoEnrollment->enrollAllInvitedTeachersForVersion($version);
     }
@@ -604,6 +614,10 @@ final class VersionRoleAssignmentService
         $this->versionRoles->withVersion($version, function () use ($targetUser, $roleName): void {
             $targetUser->removeRole($roleName);
         });
+
+        if ($roleName === 'Rehearsal Manager') {
+            RehearsalManagerEnsemble::where('version_id', $version->id)->where('user_id', $targetUser->id)->delete();
+        }
     }
 
     /**
@@ -660,6 +674,199 @@ final class VersionRoleAssignmentService
                 ->where('user_id', $targetUser->id)
                 ->delete();
         });
+    }
+
+    /**
+     * Assigns "Rehearsal Manager" limited to $ensembleIds, or to every
+     * Ensemble of the Event when null. The role and its ensemble rows are
+     * written together.
+     *
+     * @param  list<int>|null  $ensembleIds
+     */
+    public function assignRehearsalManager(User $actingUser, Version $version, User $targetUser, ?array $ensembleIds): void
+    {
+        abort_unless($this->canManageVersionRoles($actingUser, $version), 403);
+        $ensembleIds = $this->validRehearsalEnsembleIds($version, $ensembleIds);
+
+        DB::transaction(function () use ($actingUser, $version, $targetUser, $ensembleIds): void {
+            $this->assignRole($actingUser, $version, $targetUser, 'Rehearsal Manager');
+            $this->writeRehearsalManagerEnsembles($version, $targetUser, $ensembleIds);
+        });
+    }
+
+    /**
+     * Changes which Ensembles an existing Rehearsal Manager covers, without
+     * touching the role itself.
+     *
+     * @param  list<int>|null  $ensembleIds  null = every Ensemble
+     */
+    public function updateRehearsalManagerEnsembles(User $actingUser, Version $version, User $targetUser, ?array $ensembleIds): void
+    {
+        abort_unless($this->canManageVersionRoles($actingUser, $version), 403);
+        abort_unless($this->isRehearsalManager($targetUser, $version), 422);
+        $ensembleIds = $this->validRehearsalEnsembleIds($version, $ensembleIds);
+
+        DB::transaction(fn () => $this->writeRehearsalManagerEnsembles($version, $targetUser, $ensembleIds));
+    }
+
+    public function isRehearsalManager(User $user, Version $version): bool
+    {
+        return $this->versionRoles->withVersion(
+            $version,
+            function () use ($user): bool {
+                // See canManageAuditionEnvironment() above — same stale-relation-cache hazard.
+                $user->unsetRelation('roles');
+
+                return $user->hasRole('Rehearsal Manager');
+            },
+        );
+    }
+
+    /**
+     * The Ensembles $user covers as Rehearsal Manager on $version: null for
+     * every Ensemble, otherwise the listed ids (empty when they cover none).
+     *
+     * @return list<int>|null
+     */
+    public function rehearsalManagerEnsembleIds(User $user, Version $version): ?array
+    {
+        $ids = RehearsalManagerEnsemble::where('version_id', $version->id)
+            ->where('user_id', $user->id)
+            ->pluck('ensemble_id');
+
+        if ($ids->contains(null)) {
+            return null;
+        }
+
+        return $ids->map(fn ($id): int => (int) $id)->values()->all();
+    }
+
+    /**
+     * Every Rehearsal Manager's ensemble scope on $version, keyed by user id
+     * (null = every Ensemble), for the Roles tab.
+     *
+     * @return Collection<int, list<int>|null>
+     */
+    public function rehearsalManagerScopes(Version $version): Collection
+    {
+        $scopes = collect();
+
+        foreach (RehearsalManagerEnsemble::where('version_id', $version->id)->get()->groupBy('user_id') as $userId => $rows) {
+            $scopes->put((int) $userId, $rows->contains(fn (RehearsalManagerEnsemble $row): bool => $row->ensemble_id === null)
+                ? null
+                : array_values($rows->map(fn (RehearsalManagerEnsemble $row): int => (int) $row->ensemble_id)->all()));
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * The Rehearsal Manager window: opens when the Version is Closed and
+     * shuts when the Rehearsal date's end_at passes. No Rehearsal date (or no
+     * end_at) leaves it open.
+     */
+    public function isRehearsalWindowOpen(Version $version): bool
+    {
+        if (! $version->isClosed()) {
+            return false;
+        }
+
+        $endAt = VersionDate::where('version_id', $version->id)
+            ->where('date_type', VersionDateType::Rehearsal)
+            ->value('end_at');
+
+        return $endAt === null || now()->lt($endAt);
+    }
+
+    /**
+     * Who may open Ensemble Participation: Tab Room report staff at any
+     * time, or a Rehearsal Manager on this Version while the rehearsal
+     * window is open and they cover at least one Ensemble.
+     */
+    public function canViewEnsembleParticipation(User $user, Version $version): bool
+    {
+        if ($this->canManageTabRoomReports($user, $version)) {
+            return true;
+        }
+
+        return $this->isRehearsalWindowOpen($version)
+            && $this->isRehearsalManager($user, $version)
+            && $this->rehearsalManagerEnsembleIds($user, $version) !== [];
+    }
+
+    /**
+     * The Ensembles $user may see on Ensemble Participation: null for all
+     * (Tab Room report staff, or a Rehearsal Manager covering every
+     * Ensemble). Call only after canViewEnsembleParticipation().
+     *
+     * @return list<int>|null
+     */
+    public function ensembleParticipationEnsembleIds(User $user, Version $version): ?array
+    {
+        return $this->canManageTabRoomReports($user, $version)
+            ? null
+            : $this->rehearsalManagerEnsembleIds($user, $version);
+    }
+
+    /**
+     * Whether $user may move a Candidate accepted into $ensemble between the
+     * post-selection states (CandidateStatus::postSelectionStates()). Only
+     * once the Version is Closed: Tab Room report staff for any Ensemble, a
+     * Rehearsal Manager only inside the rehearsal window and their Ensembles.
+     */
+    public function canChangeParticipantStatus(User $user, Version $version, Ensemble $ensemble): bool
+    {
+        if (! $version->isClosed() || (int) $ensemble->event_id !== (int) $version->event_id) {
+            return false;
+        }
+
+        if ($this->canManageTabRoomReports($user, $version)) {
+            return true;
+        }
+
+        if (! $this->isRehearsalWindowOpen($version) || ! $this->isRehearsalManager($user, $version)) {
+            return false;
+        }
+
+        $ids = $this->rehearsalManagerEnsembleIds($user, $version);
+
+        return $ids === null || in_array($ensemble->id, $ids, true);
+    }
+
+    /**
+     * @param  list<int>|null  $ensembleIds
+     * @return list<int>|null
+     */
+    private function validRehearsalEnsembleIds(Version $version, ?array $ensembleIds): ?array
+    {
+        if ($ensembleIds === null) {
+            return null;
+        }
+
+        $ensembleIds = array_values(array_unique(array_map(intval(...), $ensembleIds)));
+        $eventEnsembleIds = Ensemble::where('event_id', $version->event_id)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        abort_if($ensembleIds === [] || array_diff($ensembleIds, $eventEnsembleIds) !== [], 422);
+
+        return $ensembleIds;
+    }
+
+    /**
+     * @param  list<int>|null  $ensembleIds
+     */
+    private function writeRehearsalManagerEnsembles(Version $version, User $targetUser, ?array $ensembleIds): void
+    {
+        RehearsalManagerEnsemble::where('version_id', $version->id)
+            ->where('user_id', $targetUser->id)
+            ->delete();
+
+        foreach ($ensembleIds ?? [null] as $ensembleId) {
+            RehearsalManagerEnsemble::create([
+                'version_id' => $version->id,
+                'user_id' => $targetUser->id,
+                'ensemble_id' => $ensembleId,
+            ]);
+        }
     }
 
     /**

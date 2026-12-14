@@ -94,6 +94,11 @@
                                         Rooms
                                     </flux:button>
                                 @endif
+                                @if ($versionWebRegistrationAccess[$version->id] ?? false)
+                                    <flux:button size="sm" variant="filled" class="!bg-rose-50 hover:!bg-rose-100 !text-rose-700 dark:!bg-rose-900/30 dark:hover:!bg-rose-900/50 dark:!text-rose-400" :href="route('events.versions.web-registration', $version)" wire:navigate>
+                                        Web Registration
+                                    </flux:button>
+                                @endif
                                 @if ($versionCoRegAccess[$version->id] ?? false)
                                     <flux:button size="sm" variant="filled" class="!bg-lime-50 hover:!bg-lime-100 !text-lime-700 dark:!bg-lime-900/30 dark:hover:!bg-lime-900/50 dark:!text-lime-400" :href="route('events.versions.co-registration-managers', $version)" wire:navigate>
                                         Co-Registration Managers
@@ -109,9 +114,9 @@
                                         Tab Room
                                     </flux:button>
                                 @endif
-                                @if ($versionWebRegistrationAccess[$version->id] ?? false)
-                                    <flux:button size="sm" variant="filled" class="!bg-rose-50 hover:!bg-rose-100 !text-rose-700 dark:!bg-rose-900/30 dark:hover:!bg-rose-900/50 dark:!text-rose-400" :href="route('events.versions.web-registration', $version)" wire:navigate>
-                                        Web Registration
+                                @if ($versionRehearsalAccess[$version->id] ?? false)
+                                    <flux:button size="sm" variant="filled" class="!bg-orange-50 hover:!bg-orange-100 !text-orange-700 dark:!bg-orange-900/30 dark:hover:!bg-orange-900/50 dark:!text-orange-400" :href="route('events.versions.tab-room.reports.ensemble-participation', $version)" wire:navigate>
+                                        Rehearsal
                                     </flux:button>
                                 @endif
                                 @if ($canManageEvent)
@@ -184,6 +189,11 @@
                                             Rooms
                                         </flux:button>
                                     @endif
+                                    @if ($versionWebRegistrationAccess[$version->id] ?? false)
+                                        <flux:button size="sm" variant="filled" class="!bg-rose-50 hover:!bg-rose-100 !text-rose-700 dark:!bg-rose-900/30 dark:hover:!bg-rose-900/50 dark:!text-rose-400" :href="route('events.versions.web-registration', $version)" wire:navigate>
+                                            Web Registration
+                                        </flux:button>
+                                    @endif
                                     @if ($versionCoRegAccess[$version->id] ?? false)
                                         <flux:button size="sm" variant="filled" class="!bg-lime-50 hover:!bg-lime-100 !text-lime-700 dark:!bg-lime-900/30 dark:hover:!bg-lime-900/50 dark:!text-lime-400" :href="route('events.versions.co-registration-managers', $version)" wire:navigate>
                                             Co-Registration Managers
@@ -199,9 +209,9 @@
                                             Tab Room
                                         </flux:button>
                                     @endif
-                                    @if ($versionWebRegistrationAccess[$version->id] ?? false)
-                                        <flux:button size="sm" variant="filled" class="!bg-rose-50 hover:!bg-rose-100 !text-rose-700 dark:!bg-rose-900/30 dark:hover:!bg-rose-900/50 dark:!text-rose-400" :href="route('events.versions.web-registration', $version)" wire:navigate>
-                                            Web Registration
+                                    @if ($versionRehearsalAccess[$version->id] ?? false)
+                                        <flux:button size="sm" variant="filled" class="!bg-orange-50 hover:!bg-orange-100 !text-orange-700 dark:!bg-orange-900/30 dark:hover:!bg-orange-900/50 dark:!text-orange-400" :href="route('events.versions.tab-room.reports.ensemble-participation', $version)" wire:navigate>
+                                            Rehearsal
                                         </flux:button>
                                     @endif
                                     @if ($canManageEvent)

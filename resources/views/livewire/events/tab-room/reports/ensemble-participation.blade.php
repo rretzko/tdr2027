@@ -3,15 +3,17 @@
     <div class="flex items-center gap-2 mb-1 text-sm text-zinc-500">
         <a href="{{ route('events.show', $version->event) }}" wire:navigate class="hover:text-zinc-800 dark:hover:text-zinc-200">{{ $version->event->name }}</a>
         <flux:icon.chevron-right variant="micro" class="text-zinc-400" />
-        <a href="{{ route('events.versions.tab-room.reports.index', $version) }}" wire:navigate class="hover:text-zinc-800 dark:hover:text-zinc-200">Reports</a>
-        <flux:icon.chevron-right variant="micro" class="text-zinc-400" />
+        @if ($canOpenTabRoomReports)
+            <a href="{{ route('events.versions.tab-room.reports.index', $version) }}" wire:navigate class="hover:text-zinc-800 dark:hover:text-zinc-200">Reports</a>
+            <flux:icon.chevron-right variant="micro" class="text-zinc-400" />
+        @endif
         <span>Ensemble Participation</span>
     </div>
 
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-6">
         <div>
             <flux:heading size="xl">Ensemble Participation</flux:heading>
-            <flux:text size="sm" class="text-zinc-500">{{ $version->name }} — accepted members of one Ensemble</flux:text>
+            <flux:text size="sm" class="text-zinc-500">{{ $version->name }} — accepted members of one Ensemble. The PDF and CSV list Accepted members only.</flux:text>
         </div>
 
         @if ($ensembleId !== null)
@@ -34,6 +36,12 @@
         </flux:select>
     </div>
 
+    @if ($ensembleId !== null && ! $canChangeStatus && ! $version->isClosed())
+        <flux:callout variant="info" icon="information-circle" class="mb-4">
+            <flux:callout.text>Member status can be changed once the Version is closed.</flux:callout.text>
+        </flux:callout>
+    @endif
+
     @if ($ensembleId === null)
         <flux:callout variant="info" icon="information-circle">
             <flux:callout.text>Choose an Ensemble to see its accepted members.</flux:callout.text>
@@ -51,6 +59,9 @@
                         <flux:heading size="base">{{ $row['candidate']->student->user->sort_name }}</flux:heading>
                         <flux:spacer />
                         <flux:badge size="sm">{{ $row['candidate']->voicePart?->abbr ?? '—' }}</flux:badge>
+                    </div>
+                    <div class="mt-2">
+                        @include('livewire.events.tab-room.reports.partials.participant-status', ['candidate' => $row['candidate']])
                     </div>
                     <div class="mt-2 space-y-1 text-sm text-zinc-500">
                         <div>{{ $row['candidate']->student->user->email }}{{ ($studentCell = \App\Support\PhoneNormalizer::format($row['candidate']->student->user->cell_phone)) ? ' · '.$studentCell : '' }}</div>
@@ -73,6 +84,7 @@
                     <flux:table.column align="center">Grade</flux:table.column>
                     <flux:table.column align="center">Voice Part</flux:table.column>
                     <flux:table.column align="center">Score</flux:table.column>
+                    <flux:table.column>Status</flux:table.column>
                     <flux:table.column>School</flux:table.column>
                     <flux:table.column>Teacher</flux:table.column>
                     <flux:table.column>Emergency Contact</flux:table.column>
@@ -94,6 +106,9 @@
                             <flux:table.cell align="center">{{ $row['candidate']->student->grade ?? '—' }}</flux:table.cell>
                             <flux:table.cell align="center">{{ $row['candidate']->voicePart?->abbr ?? '—' }}</flux:table.cell>
                             <flux:table.cell align="center" class="tabular-nums">{{ $row['total'] }}</flux:table.cell>
+                            <flux:table.cell>
+                                @include('livewire.events.tab-room.reports.partials.participant-status', ['candidate' => $row['candidate']])
+                            </flux:table.cell>
                             <flux:table.cell>{{ $row['candidate']->school->name ?? '—' }}</flux:table.cell>
                             <flux:table.cell>
                                 {{ $row['candidate']->teacher->user->name }}
