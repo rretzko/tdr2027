@@ -29,6 +29,9 @@ jobs:
           COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
         run: composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
 
+      - name: Stamp build version
+        run: echo "$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}" > version.txt
+
       - name: Deploy to Vapor
         env:
           VAPOR_API_TOKEN: ${{ secrets.VAPOR_TDR2027_TOKEN }}

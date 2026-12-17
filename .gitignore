@@ -31,3 +31,5 @@ Thumbs.db
 /.env.staging
 /.vapor
 /docs/proposals/
+
+/version.txt
