@@ -210,7 +210,11 @@ php artisan test --compact --filter=<Name>    # the tests for what you changed
 `deploy-staging.yml` (on push to `dev`) and `deploy-production.yml` (on push to
 `main`) install Composer dependencies with `--no-dev` and run
 `vapor deploy <env>`. The build steps in `vapor.yml` cache config, routes, views
-and events and build front-end assets. Watch the run in GitHub's Actions tab
+and events and build front-end assets. Just before `vapor deploy`, each workflow
+writes `version.txt` (UTC date and short commit SHA, e.g. `2026.12.17-02cc25e`);
+that is the `v…` marker in the welcome-page footers, so the footer tells you which
+commit is live. Local and CI have no `version.txt` and fall back to
+`APP_VERSION`. Watch the run in GitHub's Actions tab
 (`gh` isn't installed on the Founder's PC).
 
 ### 5.3 Size limit
