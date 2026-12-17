@@ -83,8 +83,8 @@ for payments, Cloudflare Turnstile on registration forms.
 | Environment | Where | Deployed by | Database | Scheduler |
 |---|---|---|---|---|
 | Local | The Founder's Windows PC (XAMPP MariaDB) | n/a | local copy, refreshed from prod at times | run by hand |
-| Staging | Vapor `staging` (vanity URL) | push to `dev` | `mfr-staging` | **off** |
-| Production | Vapor `production` | push to `main` | `mfr-prod` | on |
+| Staging | Vapor `staging`, https://icy-willow-vguuusmql2gb.on-vapor.com (vanity URL) | push to `dev` | `mfr-staging` | **off** |
+| Production | Vapor `production`, thedirectorsroom.com and studentfolder.info | push to `main` | `mfr-prod` | on |
 
 Configuration: `vapor.yml` (environments, build steps) and
 `.github/workflows/` (deploys and tests).
