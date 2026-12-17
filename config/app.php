@@ -21,11 +21,14 @@ return [
     |--------------------------------------------------------------------------
     |
     | This value is displayed to users (e.g. in page footers) to identify
-    | the deployed version of the application.
+    | the deployed version of the application. The deploy workflows write
+    | version.txt (UTC date + short commit SHA) before each Vapor deploy;
+    | without it (local, CI) APP_VERSION is used.
     |
     */
 
-    'version' => env('APP_VERSION', '0.1.0'),
+    'version' => (is_file(base_path('version.txt')) ? trim((string) file_get_contents(base_path('version.txt'))) : '')
+        ?: env('APP_VERSION', '0.1.0'),
 
     /*
     |--------------------------------------------------------------------------
