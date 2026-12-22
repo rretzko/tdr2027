@@ -1172,8 +1172,13 @@ class Index extends Component
      */
     public function updatedEditPhoto(): void
     {
+        $notAPhoto = 'The profile photo must be a JPG, PNG or WebP image. Audition recordings are uploaded on the student\'s Registrations page.';
+
         $this->validate([
             'edit_photo' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'edit_photo.image' => $notAPhoto,
+            'edit_photo.mimes' => $notAPhoto,
         ]);
 
         $user = $this->editingUser();

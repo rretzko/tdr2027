@@ -142,6 +142,33 @@ test('a teacher can confirm an unconfirmed voice part, but not a part that is no
     expect($f['candidate']->fresh()->needsVoicePartConfirmation())->toBeFalse();
 });
 
+test('confirming the voice part after an Upload click goes straight to that upload', function (string $portal) {
+    $f = recordingMatchFixture(confirmed: false);
+    $page = $portal === 'teacher' ? recordingMatchTeacherPage($f) : recordingMatchStudentPage($f);
+
+    $page->call('uploadRecording', $f['slot']->id)
+        ->assertSet('uploadingVersionUploadFileId', null)
+        ->assertSet('pendingUploadSlotId', $f['slot']->id)
+        ->call('confirmVoicePart', $f['alto1']->id)
+        ->assertSet('pendingUploadSlotId', null)
+        ->assertSet('uploadingVersionUploadFileId', $f['slot']->id);
+})->with(['teacher', 'student']);
+
+test('confirming from the callout, or choosing to change the part, does not open an upload', function (string $portal) {
+    $f = recordingMatchFixture(confirmed: false);
+    $page = $portal === 'teacher' ? recordingMatchTeacherPage($f) : recordingMatchStudentPage($f);
+
+    $page->call('confirmVoicePart', $f['alto1']->id)
+        ->assertSet('uploadingVersionUploadFileId', null);
+
+    $f = recordingMatchFixture(confirmed: false);
+    $page = $portal === 'teacher' ? recordingMatchTeacherPage($f) : recordingMatchStudentPage($f);
+
+    $page->call('uploadRecording', $f['slot']->id)
+        ->call($portal === 'teacher' ? 'editStudent' : 'editVoicePart')
+        ->assertSet('pendingUploadSlotId', null);
+})->with(['teacher', 'student']);
+
 test('a candidate who already has recordings is not asked to confirm', function () {
     $f = recordingMatchFixture(confirmed: false);
     recordingMatchUpload($f);

@@ -150,6 +150,24 @@ test('a teacher can upload a photo for a student from the Edit modal', function 
     Storage::disk('s3')->assertExists($photoPath);
 });
 
+test('the Edit modal names the photo field and refuses an audio file with a pointer to Registrations', function () {
+    Storage::fake('s3');
+
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $row = claimStudentForTeacher($user->teacher, $school, 'Alice', 'Anderson');
+
+    $page = Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('edit', $row->id)
+        ->assertSee('Profile photo (JPG, PNG or WebP)')
+        ->set('edit_photo', UploadedFile::fake()->create('solo.mp3', 1500, 'audio/mpeg'))
+        ->assertHasErrors('edit_photo');
+
+    expect($page->errors()->first('edit_photo'))->toContain('Registrations page');
+    expect($row->student->user->refresh()->photo_path)->toBeNull();
+});
+
 test('a teacher can replace a photo the student already uploaded, deleting the old one', function () {
     Storage::fake('s3');
 

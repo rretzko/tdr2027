@@ -114,6 +114,10 @@ class CandidateDetail extends Component
     // Recording upload form
     public ?int $uploadingVersionUploadFileId = null;
 
+    /** The slot whose Upload asked for voice-part confirmation; confirming opens its upload window. */
+    #[Locked]
+    public ?int $pendingUploadSlotId = null;
+
     public $newRecordingFile = null;
 
     /** The part named in the open upload modal; a change since then refuses the save. */
@@ -188,6 +192,7 @@ class CandidateDetail extends Component
 
     public function editStudent(): void
     {
+        $this->pendingUploadSlotId = null;
         $student = $this->candidate->student;
         $this->edit_first_name = $student->user->first_name;
         $this->edit_last_name = $student->user->last_name;
@@ -220,6 +225,14 @@ class CandidateDetail extends Component
         $this->modal('confirm-voice-part')->close();
 
         Flux::toast("Voice part confirmed: {$this->candidate->voicePart->name}.", variant: 'success');
+
+        // Confirming was asked for by an Upload click: carry on to the upload
+        // window instead of making the teacher click Upload a second time.
+        if ($this->pendingUploadSlotId !== null) {
+            $slotId = $this->pendingUploadSlotId;
+            $this->pendingUploadSlotId = null;
+            $this->uploadRecording($slotId);
+        }
     }
 
     public function saveStudent(CandidateService $candidates, VoicePartChangeService $changes): void
@@ -477,11 +490,13 @@ class CandidateDetail extends Component
         abort_if($this->version->registrationClosedToTeachers(), 403);
 
         if ($this->candidate->needsVoicePartConfirmation()) {
+            $this->pendingUploadSlotId = $versionUploadFileId;
             $this->modal('confirm-voice-part')->show();
 
             return;
         }
 
+        $this->pendingUploadSlotId = null;
         $this->uploadVoicePartId = $this->candidate->voice_part_id;
         $this->recording_part_attested = false;
         $this->resetErrorBag('recording_part_attested');
