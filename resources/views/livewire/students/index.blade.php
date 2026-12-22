@@ -548,7 +548,10 @@
                     @endif
 
                     <div class="flex flex-col gap-2">
+                        {{-- Named plainly: teachers have mistaken this for the audition recording upload. --}}
+                        <flux:label for="edit-photo-input">Profile photo (JPG, PNG or WebP)</flux:label>
                         <input
+                            id="edit-photo-input"
                             type="file"
                             wire:model="edit_photo"
                             accept="image/*"
@@ -558,6 +561,7 @@
                             <flux:text size="sm" class="text-zinc-400">Uploading…</flux:text>
                         </div>
                         <flux:error name="edit_photo" />
+                        <flux:text size="sm" class="text-zinc-500">Audition recordings are uploaded on the student's Registrations page, not here.</flux:text>
 
                         @if ($this->editingUser()?->photo_path !== null)
                             <flux:button size="sm" variant="ghost" wire:click="removeEditPhoto" wire:confirm="Remove this student's photo?">
