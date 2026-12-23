@@ -18,10 +18,11 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Every Wednesday morning, emails each director with an Invited, Obligated, or
+ * Every Wednesday morning, emails each director with an Obligated or
  * Participating version_invitations row on an Active Version a participation
- * update on their students' progress. Rejected invitations, Versions whose
- * adjudication has started, and directors who unsubscribed are skipped.
+ * update on their students' progress. Invited directors (who haven't accepted
+ * the Version's obligation) and Rejected ones are skipped, as are Versions
+ * whose adjudication has started and directors who unsubscribed.
  *
  * One failed send is logged and skipped rather than aborting the run, so a
  * single bad address can't stop every other director's update.
@@ -30,13 +31,12 @@ class SendDirectorWeeklyUpdateEmails extends Command
 {
     protected $signature = 'versions:send-director-weekly-update';
 
-    protected $description = 'Email each invited/obligated/participating director of an Active Version a weekly update on their students\' registration progress.';
+    protected $description = 'Email each obligated/participating director of an Active Version a weekly update on their students\' registration progress.';
 
     public function handle(DirectorWeeklyUpdateService $updates): int
     {
         $invitations = VersionInvitation::query()
             ->whereIn('status', [
-                VersionInvitationStatus::Invited->value,
                 VersionInvitationStatus::Obligated->value,
                 VersionInvitationStatus::Participating->value,
             ])
