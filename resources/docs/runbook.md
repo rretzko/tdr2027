@@ -379,7 +379,7 @@ staging never sends invoices or digests). Defined in `routes/console.php`.
 | `versions:notify-expiring-teacher-access` | Daily | Emails EMs when a Version's teacher window is about to open but the Version isn't Active |
 | `invoices:send-due` | Every 15 minutes | Sends platform invoices 24 hours after Close Audition |
 | `versions:send-monday-morning-scorecard` | Mondays 7:30 a.m. Eastern | Scorecard digest to EMs of Active Versions |
-| `versions:send-director-weekly-update` | Wednesdays 8:00 a.m. Eastern | Registration progress digest to directors |
+| `versions:send-director-weekly-update` | Wednesdays 8:00 a.m. Eastern | Registration progress digest to Obligated/Participating directors |
 
 Both digests stop once adjudication starts. Dates are stored in UTC; the
 schedule uses Eastern wall-clock time.

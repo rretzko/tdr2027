@@ -50,7 +50,7 @@ function inviteDirectorForWeeklyUpdate(Version $version, VersionInvitationStatus
     ]);
 }
 
-test('emails invited, obligated, and participating directors of an active version, but not rejected ones', function () {
+test('emails obligated and participating directors of an active version, but not invited or rejected ones', function () {
     Mail::fake();
 
     $version = Version::factory()->active()->create();
@@ -61,17 +61,19 @@ test('emails invited, obligated, and participating directors of an active versio
 
     artisan('versions:send-director-weekly-update')->assertSuccessful();
 
-    foreach ([$invited, $obligated, $participating] as $invitation) {
+    foreach ([$obligated, $participating] as $invitation) {
         Mail::assertSent(DirectorWeeklyUpdateMail::class, fn ($mail) => $mail->hasTo($invitation->teacher->user->email));
     }
-    Mail::assertNotSent(DirectorWeeklyUpdateMail::class, fn ($mail) => $mail->hasTo($rejected->teacher->user->email));
+    foreach ([$invited, $rejected] as $invitation) {
+        Mail::assertNotSent(DirectorWeeklyUpdateMail::class, fn ($mail) => $mail->hasTo($invitation->teacher->user->email));
+    }
 });
 
 test('does not email directors of a non-active version', function () {
     Mail::fake();
 
     $version = Version::factory()->create(['status' => EventStatus::Sandbox]);
-    inviteDirectorForWeeklyUpdate($version, VersionInvitationStatus::Invited);
+    inviteDirectorForWeeklyUpdate($version, VersionInvitationStatus::Obligated);
 
     artisan('versions:send-director-weekly-update')->assertSuccessful();
 
@@ -220,13 +222,13 @@ test('skips a director who unsubscribed, for every version', function () {
         VersionInvitation::create([
             'version_id' => $version->id,
             'teacher_id' => $teacher->id,
-            'status' => VersionInvitationStatus::Invited->value,
+            'status' => VersionInvitationStatus::Obligated->value,
             'invited_at' => now(),
             'invited_by_user_id' => User::factory()->create()->id,
         ]);
     }
     EmailUnsubscribe::create(['user_id' => $teacher->user_id, 'email_type' => UnsubscribableEmail::DirectorWeeklyUpdate]);
-    $subscribed = inviteDirectorForWeeklyUpdate(Version::factory()->active()->create(), VersionInvitationStatus::Invited);
+    $subscribed = inviteDirectorForWeeklyUpdate(Version::factory()->active()->create(), VersionInvitationStatus::Obligated);
 
     artisan('versions:send-director-weekly-update')->assertSuccessful();
 
