@@ -25,7 +25,7 @@ enum UnsubscribableEmail: string
     public function description(): string
     {
         return match ($this) {
-            self::DirectorWeeklyUpdate => "Wednesday morning summary of your students' registration progress for each event you're invited to.",
+            self::DirectorWeeklyUpdate => "Wednesday morning summary of your students' registration progress for each event you've accepted.",
             self::MondayScorecard => "Monday morning summary of an event's invitation, registration, and fee progress, sent to Event Managers.",
         };
     }
