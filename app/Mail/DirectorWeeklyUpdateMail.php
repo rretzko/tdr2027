@@ -15,7 +15,7 @@ use Symfony\Component\Mime\Email;
 
 /**
  * Sent every Wednesday morning by SendDirectorWeeklyUpdateEmails to each
- * invited/obligated/participating director of an Active Version, summarizing
+ * obligated/participating director of an Active Version, summarizing
  * their own students' registration progress, fees, and key dates.
  */
 class DirectorWeeklyUpdateMail extends Mailable
