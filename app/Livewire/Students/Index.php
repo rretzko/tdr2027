@@ -49,6 +49,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -116,6 +117,9 @@ class Index extends Component
     /** @var list<int> */
     public array $dismissedStudentMatchIds = [];
 
+    // Locked: set only by selectStudentMatch() after it re-checks the match
+    // server-side — a client-chosen id here would attach any student.
+    #[Locked]
     public ?int $attachingStudentId = null;
 
     public string $attachingStudentName = '';
@@ -129,6 +133,9 @@ class Index extends Component
     // submitting this doesn't attach immediately (see submitStudentClaim())
     // unless claimWillAutoApprove is true, meaning nobody currently has an
     // active teacher relationship with this student in the system.
+    // Locked for the same reason as attachingStudentId — set only by
+    // selectStudentClaim()/addSignup() after their own server-side checks.
+    #[Locked]
     public ?int $claimingStudentId = null;
 
     public string $claimingStudentName = '';
@@ -546,6 +553,36 @@ class Index extends Component
         );
     }
 
+    /**
+     * Whether $studentId is among the matches StudentMatcher finds for what
+     * has been typed into the Add form — including ones already on this
+     * teacher's own roster at the add school (allStudentMatches(), not
+     * studentMatcherMatches()), since attaching handles those idempotently.
+     */
+    private function isCurrentStudentMatch(int $studentId): bool
+    {
+        return $this->allStudentMatches()->contains(fn (array $match): bool => $match['student']->id === $studentId);
+    }
+
+    /**
+     * Whether add_school_id is one of this teacher's own active AND verified
+     * schools — the same pair Teacher::hasActiveSchool() and every other
+     * student-data gate require. Attach and claim both lead to the full
+     * student profile, so an unverified link isn't enough.
+     */
+    private function addSchoolIsVerifiedActive(): bool
+    {
+        if ($this->add_school_id === '' || ! ctype_digit($this->add_school_id)) {
+            return false;
+        }
+
+        return $this->teacher()->schools()
+            ->wherePivot('is_active', true)
+            ->wherePivot('verified_at', '!=', null)
+            ->where('schools.id', (int) $this->add_school_id)
+            ->exists();
+    }
+
     private function teacherAlreadyHasStudentAtAddSchool(int $studentId): bool
     {
         if ($this->add_school_id === '') {
@@ -667,7 +704,22 @@ class Index extends Component
      */
     public function selectStudentMatch(int $studentId): void
     {
-        $student = Student::with('user')->findOrFail($studentId);
+        $this->resetAttachingStudent();
+        $this->resetStudentClaim();
+
+        $student = Student::with('user')->find($studentId);
+
+        // Re-derived server-side: the id must be one of the matches computed
+        // from what was typed, enrolled at one of this teacher's own active,
+        // verified schools — never just any student id the browser sends.
+        if ($student === null
+            || ! $this->addSchoolIsVerifiedActive()
+            || ! $this->isCurrentStudentMatch($student->id)
+            || ! $this->studentMatchIsSameSchool($student)) {
+            Flux::toast(text: 'That student can\'t be added from here. Check the school and the name you typed, then try again.', variant: 'warning');
+
+            return;
+        }
 
         $this->attachingStudentId = $student->id;
         $this->attachingStudentName = $student->user->name;
@@ -698,6 +750,16 @@ class Index extends Component
     public function attachExistingStudent(): void
     {
         $student = Student::with('user')->findOrFail($this->attachingStudentId);
+
+        // The school picker stays editable in attach mode, so re-check the
+        // trust boundary at save time too: still one of this teacher's own
+        // active, verified schools, and the student still enrolled there.
+        if (! $this->addSchoolIsVerifiedActive() || ! $this->studentMatchIsSameSchool($student)) {
+            $this->resetAttachingStudent();
+            Flux::toast(text: "{$student->user->name} isn't enrolled at the selected school, so they can't be added there. Choose the right school, or add them as a new student.", variant: 'warning');
+
+            return;
+        }
 
         $this->validate([
             'edit_subject' => ['required', 'array', 'min:1'],
@@ -758,7 +820,31 @@ class Index extends Component
      */
     public function selectStudentClaim(int $studentId): void
     {
-        $student = Student::with('user')->findOrFail($studentId);
+        $this->resetAttachingStudent();
+        $this->resetStudentClaim();
+
+        $student = Student::with('user')->find($studentId);
+
+        // Same server-side re-check as selectStudentMatch(): a claim on a
+        // student nobody actively teaches auto-approves and hands over the
+        // full profile, so the id must be a real match for what was typed.
+        if ($student === null || ! $this->addSchoolIsVerifiedActive() || ! $this->isCurrentStudentMatch($student->id)) {
+            Flux::toast(text: 'That student can\'t be added from here. Check the school and the name you typed, then try again.', variant: 'warning');
+
+            return;
+        }
+
+        $this->beginStudentClaim($student);
+    }
+
+    /**
+     * Enters claim mode for a student the caller has already vetted —
+     * selectStudentClaim() via the matcher, addSignup() via
+     * UnjoinedSignupFinder.
+     */
+    private function beginStudentClaim(Student $student): void
+    {
+        $studentId = $student->id;
         $schoolSubjects = $this->subjectsForAddSchool();
 
         $this->claimingStudentId = $student->id;
@@ -787,6 +873,13 @@ class Index extends Component
     public function submitStudentClaim(): void
     {
         $student = Student::with('user')->findOrFail($this->claimingStudentId);
+
+        if (! $this->addSchoolIsVerifiedActive()) {
+            Flux::toast(text: 'Choose one of your own active, verified schools before adding this student.', variant: 'warning');
+
+            return;
+        }
+
         $school = School::findOrFail((int) $this->add_school_id);
 
         $this->validate([
@@ -1475,7 +1568,9 @@ class Index extends Component
 
         $this->add();
         $this->add_school_id = (string) $match['school']->id;
-        $this->selectStudentClaim($studentId);
+        // Vetted by UnjoinedSignupFinder above, not the typed-name matcher
+        // (nothing has been typed yet), so skip selectStudentClaim()'s check.
+        $this->beginStudentClaim(Student::with('user')->findOrFail($studentId));
     }
 
     public function dismissSignup(int $studentId): void

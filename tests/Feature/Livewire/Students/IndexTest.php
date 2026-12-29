@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -1803,13 +1804,16 @@ test('attachExistingStudent does not error when the teacher already claims that 
 
     // The teacher already has this exact (student, teacher, school, subject)
     // row — selectStudentMatch()/attachExistingStudent() are called directly
-    // here (bypassing the suggestion-list exclusion that normally prevents
-    // this) to pin down the underlying bug: attaching used to insert
-    // unconditionally and crash on student_teacher's unique constraint.
+    // here (the suggestion list hides own-roster matches, but the server-side
+    // match check still accepts them) to pin down the underlying bug: attaching
+    // used to insert unconditionally and crash on student_teacher's unique
+    // constraint.
     $component = Livewire::actingAs($user)
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentMatch', $existingRow->student_id)
         ->set('edit_subject', ['chorus'])
         ->set('edit_role', 'primary')
@@ -1833,6 +1837,8 @@ test('attachExistingStudent reactivates a previously deactivated subject claim',
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentMatch', $existingRow->student_id)
         ->set('edit_subject', ['chorus'])
         ->set('edit_role', 'primary')
@@ -1851,6 +1857,8 @@ test('attachExistingStudent creates only the new subject when one is already cla
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentMatch', $existingRow->student_id)
         ->set('edit_subject', ['chorus', 'band'])
         ->set('edit_role', 'primary')
@@ -1879,12 +1887,15 @@ test('submitStudentClaim auto-approves when the matched student has no active te
     $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
     // Student exists in the system but has no active student_teacher rows (orphaned).
     $orphan = Student::factory()->create();
+    $orphan->user->update(['first_name' => 'Wendel', 'last_name' => 'Quoxbury']);
     SchoolStudent::create(['student_id' => $orphan->id, 'school_id' => $school->id, 'is_active' => true, 'class_of' => 2026]);
 
     Livewire::actingAs($user)
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentClaim', $orphan->id)
         ->set('claim_grade', '9')
         ->set('edit_subject', ['chorus'])
@@ -1920,6 +1931,8 @@ test('submitStudentClaim creates pending rows and emails the existing teacher', 
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $studio->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentClaim', $existingRow->student_id)
         ->set('claim_grade', '10')
         ->set('edit_subject', ['chorus'])
@@ -2239,11 +2252,14 @@ test('choosing a no-school self-registered match explains it will be added direc
     $school = School::factory()->create();
     $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
     $selfRegistered = Student::factory()->create();
+    $selfRegistered->user->update(['first_name' => 'Wendel', 'last_name' => 'Quoxbury']);
 
     Livewire::actingAs($user)
         ->test(Index::class)
         ->call('add')
         ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
         ->call('selectStudentClaim', $selfRegistered->id)
         ->assertSet('claimWillAutoApprove', true)
         ->assertSet('claimingStudentHasSchool', false)
@@ -2317,4 +2333,144 @@ test('addSignup and dismissSignup refuse a student who is not on the teacher lis
         ->call('dismissSignup', $stranger->id);
 
     expect(StudentSignupDismissal::count())->toBe(0);
+});
+
+// Attach/claim IDOR: the selected student must be a server-side match at one
+// of the teacher's own active, verified schools — never a client-chosen id.
+
+test('selectStudentMatch refuses a student who does not match the typed name', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $stranger = claimStudentForTeacher(makeStudentsIndexTeacherUser()->teacher, $school, 'Zebulon', 'Pratchley');
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentMatch', $stranger->student_id)
+        ->assertSet('attachingStudentId', null);
+
+    expect(StudentTeacher::where('student_id', $stranger->student_id)->where('teacher_id', $user->teacher->id)->exists())->toBeFalse();
+});
+
+test('selectStudentMatch refuses a school the teacher is not linked to', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $ownSchool = School::factory()->create();
+    $user->teacher->schools()->attach($ownSchool, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $foreignSchool = School::factory()->create();
+    $victim = claimStudentForTeacher(makeStudentsIndexTeacherUser()->teacher, $foreignSchool, 'Wendel', 'Quoxbury');
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $foreignSchool->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentMatch', $victim->student_id)
+        ->assertSet('attachingStudentId', null);
+
+    expect(StudentTeacher::where('student_id', $victim->student_id)->where('teacher_id', $user->teacher->id)->exists())->toBeFalse();
+});
+
+test('selectStudentMatch refuses a school link that is not yet verified', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => null]);
+    $existing = claimStudentForTeacher(makeStudentsIndexTeacherUser()->teacher, $school, 'Wendel', 'Quoxbury');
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentMatch', $existing->student_id)
+        ->assertSet('attachingStudentId', null);
+});
+
+test('attachingStudentId and claimingStudentId cannot be set from the browser', function (string $property) {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $victim = Student::factory()->create();
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set($property, $victim->id);
+})->with(['attachingStudentId', 'claimingStudentId'])->throws(CannotUpdateLockedPropertyException::class);
+
+test('attachExistingStudent re-checks enrollment when the school is changed after selecting', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $otherOwnSchool = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $user->teacher->schools()->attach($otherOwnSchool, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $existing = claimStudentForTeacher(makeStudentsIndexTeacherUser()->teacher, $school, 'Wendel', 'Quoxbury');
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentMatch', $existing->student_id)
+        ->assertSet('attachingStudentId', $existing->student_id)
+        ->set('add_school_id', (string) $otherOwnSchool->id)
+        ->set('edit_subject', ['chorus'])
+        ->set('edit_role', 'primary')
+        ->call('attachExistingStudent')
+        ->assertSet('attachingStudentId', null);
+
+    expect(StudentTeacher::where('student_id', $existing->student_id)->where('teacher_id', $user->teacher->id)->exists())->toBeFalse();
+});
+
+test('selectStudentClaim refuses a student who does not match the typed name', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    // No active teacher anywhere, so a claim would auto-approve and expose the profile.
+    $orphan = Student::factory()->create();
+    $orphan->user->update(['first_name' => 'Zebulon', 'last_name' => 'Pratchley']);
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentClaim', $orphan->id)
+        ->assertSet('claimingStudentId', null);
+
+    expect(StudentTeacher::where('student_id', $orphan->id)->exists())->toBeFalse()
+        ->and(SchoolStudent::where('student_id', $orphan->id)->exists())->toBeFalse();
+});
+
+test('submitStudentClaim refuses a school the teacher is not linked to', function () {
+    $user = makeStudentsIndexTeacherUser();
+    $school = School::factory()->create();
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true, 'verified_at' => now()]);
+    $foreignSchool = School::factory()->create();
+    $orphan = Student::factory()->create();
+    $orphan->user->update(['first_name' => 'Wendel', 'last_name' => 'Quoxbury']);
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('add')
+        ->set('add_school_id', (string) $school->id)
+        ->set('edit_first_name', 'Wendel')
+        ->set('edit_last_name', 'Quoxbury')
+        ->call('selectStudentClaim', $orphan->id)
+        ->assertSet('claimingStudentId', $orphan->id)
+        ->set('add_school_id', (string) $foreignSchool->id)
+        ->set('claim_grade', '9')
+        ->set('edit_subject', ['chorus'])
+        ->set('edit_role', 'primary')
+        ->call('submitStudentClaim');
+
+    expect(StudentTeacher::where('student_id', $orphan->id)->exists())->toBeFalse()
+        ->and(SchoolStudent::where('student_id', $orphan->id)->exists())->toBeFalse();
 });
