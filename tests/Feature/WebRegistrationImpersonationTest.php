@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Models\Candidate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\School;
+use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Models\Version;
@@ -114,4 +116,74 @@ test('stopping a Web-Registration-Manager-initiated impersonation returns to the
     expect(session()->has('impersonator_id'))->toBeFalse();
     expect(session()->has('impersonation_scope'))->toBeFalse();
     expect(session()->has('impersonation_version_id'))->toBeFalse();
+});
+
+// Session lock: only the locked Version's registration pages (plus a few
+// always-needed routes) — never the teacher's Students, Schools, Events or
+// other Versions. Refusals render the app layout so the "Return to Web
+// Registration" banner is always available.
+
+function makeWebRegImpersonatedTeacher(Version $version): User
+{
+    $teacherUser = User::factory()->create();
+    $teacher = Teacher::factory()->create(['user_id' => $teacherUser->id, 'onboarding_completed_at' => now()]);
+    $teacher->schools()->attach(School::factory()->create()->id, ['is_active' => true, 'verified_at' => now()]);
+    VersionInvitation::create([
+        'version_id' => $version->id,
+        'teacher_id' => $teacher->id,
+        'status' => 'invited',
+        'invited_at' => now(),
+        'invited_by_user_id' => User::factory()->create()->id,
+    ]);
+
+    return $teacherUser;
+}
+
+test('a Web-Registration-Manager-impersonated session is refused the teacher\'s other pages, with a way back', function (string $routeName) {
+    $manager = User::factory()->create();
+    $version = makeWebRegImpersonationVersion();
+    $teacherUser = makeWebRegImpersonatedTeacher($version);
+
+    actingAs($teacherUser)
+        ->withSession(webRegImpersonationSession($manager->id, $version->id))
+        ->get(route($routeName))
+        ->assertStatus(403)
+        ->assertSee('Return to Web Registration')
+        ->assertSee('Back to their registration page');
+})->with(['students.index', 'schools.index', 'events.index', 'registrations.index', 'registrations.results-index', 'settings.email-preferences']);
+
+test('a Web-Registration-Manager-impersonated session is refused another Event\'s management pages', function () {
+    $manager = User::factory()->create();
+    $version = makeWebRegImpersonationVersion();
+    $teacherUser = makeWebRegImpersonatedTeacher($version);
+
+    // The impersonated teacher manages some other Event — the impersonator must not inherit that.
+    $otherVersion = makeWebRegImpersonationVersion();
+    grantVersionRole($teacherUser, $otherVersion, 'Event Manager');
+
+    actingAs($teacherUser)
+        ->withSession(webRegImpersonationSession($manager->id, $version->id))
+        ->get(route('events.versions.web-registration', $otherVersion))
+        ->assertStatus(403);
+});
+
+test('a Web-Registration-Manager-impersonated session can still reach the Dashboard and the locked Version\'s candidate page', function () {
+    $manager = User::factory()->create();
+    $version = makeWebRegImpersonationVersion();
+    $teacherUser = makeWebRegImpersonatedTeacher($version);
+    $candidate = Candidate::factory()->create([
+        'version_id' => $version->id,
+        'teacher_id' => $teacherUser->teacher->id,
+        'student_id' => Student::factory()->create()->id,
+    ]);
+
+    actingAs($teacherUser)
+        ->withSession(webRegImpersonationSession($manager->id, $version->id))
+        ->get(route('dashboard'))
+        ->assertOk();
+
+    actingAs($teacherUser)
+        ->withSession(webRegImpersonationSession($manager->id, $version->id))
+        ->get(route('registrations.candidate', [$version, $candidate]))
+        ->assertDontSee('This page isn\'t available right now');
 });

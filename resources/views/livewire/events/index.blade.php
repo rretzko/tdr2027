@@ -198,6 +198,12 @@
                 </flux:field>
             </div>
 
+            <flux:checkbox
+                wire:model="edit_impersonation_approved"
+                label="Allow logging in as teachers and students"
+                description="Lets this Event's managers use Web Registration's Impersonate teacher and Preview as student. Turn on only for Events you trust."
+            />
+
             <div class="border border-zinc-200 dark:border-zinc-700 rounded-lg p-4 space-y-4">
                 <div>
                     <flux:heading size="sm">Event Managers</flux:heading>

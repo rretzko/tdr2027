@@ -43,6 +43,10 @@ class Index extends Component
 
     public string $edit_ensemble_count = '1';
 
+    // Founder-only: lets this Event's managers use Web Registration's
+    // "Impersonate teacher" / "Preview as student" (Event::allowsImpersonation()).
+    public bool $edit_impersonation_approved = false;
+
     // Event Managers picker — only meaningful when adding a new Event, since
     // "Event Manager" is always stored scoped to a Version and a brand-new
     // Event has none yet; save() creates a first Version for the picks to
@@ -68,6 +72,7 @@ class Index extends Component
         $this->edit_frequency = Frequency::Annual->value;
         $this->edit_audition_count = '1';
         $this->edit_ensemble_count = '1';
+        $this->edit_impersonation_approved = false;
         $this->event_manager_search = '';
         $this->event_manager_ids = [];
         $this->resetValidation();
@@ -86,6 +91,7 @@ class Index extends Component
         $this->edit_frequency = $event->getRawOriginal('frequency');
         $this->edit_audition_count = (string) $event->audition_count;
         $this->edit_ensemble_count = (string) $event->ensemble_count;
+        $this->edit_impersonation_approved = $event->allowsImpersonation();
         $this->event_manager_search = '';
         $this->event_manager_ids = [];
         $this->resetValidation();
@@ -158,6 +164,14 @@ class Index extends Component
             'audition_count' => (int) $validated['edit_audition_count'],
             'ensemble_count' => (int) $validated['edit_ensemble_count'],
         ];
+
+        // Keeps the original approval time when the box stays checked.
+        $existing = $this->editingEventId !== null ? Event::find($this->editingEventId) : null;
+        $data['impersonation_approved_at'] = match (true) {
+            ! $this->edit_impersonation_approved => null,
+            $existing?->allowsImpersonation() === true => $existing->impersonation_approved_at,
+            default => now(),
+        };
 
         if ($this->editingEventId === null) {
             $event = DB::transaction(function () use ($data, $service) {
