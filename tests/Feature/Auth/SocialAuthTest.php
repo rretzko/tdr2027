@@ -103,9 +103,9 @@ test('phone check creates new teacher when phone is not registered', function ()
     expect(LoginEvent::where('user_id', $user->id)->value('method'))->toBe(LoginMethod::Google);
 });
 
-// ── SocialPhoneCheck: existing phone links social account ─────────────────────
+// ── SocialPhoneCheck: existing phone is refused, never linked ─────────────────
 
-test('phone check links social account to existing user and goes to dashboard', function () {
+test('phone check refuses a phone already on an account without linking or logging in', function () {
     $user = User::factory()->create();
     $user->forceFill(['cell_phone' => '5551234567'])->save();
 
@@ -121,17 +121,49 @@ test('phone check links social account to existing user and goes to dashboard', 
         ],
     ]);
 
+    // Masked input as typed in the browser — must still match the stored digits.
+    Livewire::test(SocialPhoneCheck::class)
+        ->set('cell_phone', '(555) 123-4567')
+        ->call('save')
+        ->assertHasErrors(['cell_phone'])
+        ->assertNoRedirect();
+
+    expect(Auth::check())->toBeFalse();
+    expect(SocialAccount::where('provider', 'google')->where('provider_user_id', 'google-uid-999')->exists())->toBeFalse();
+    expect(User::where('cell_phone', '5551234567')->count())->toBe(1);
+    expect(User::where('email', 'different@example.com')->exists())->toBeFalse();
+    expect(LoginEvent::where('user_id', $user->id)->exists())->toBeFalse();
+    // Payload kept so a mistyped number can be corrected without restarting OAuth.
+    expect(session('social_oauth_payload.provider_user_id'))->toBe('google-uid-999');
+});
+
+test('phone check can continue with a new phone after an existing one is refused', function () {
+    User::factory()->create()->forceFill(['cell_phone' => '5551234567'])->save();
+
+    session([
+        'social_oauth_payload' => [
+            'provider' => 'google',
+            'provider_user_id' => 'google-uid-777',
+            'name' => 'New Person',
+            'email' => 'new.person@example.com',
+            'avatar' => null,
+            'token' => 'tok',
+            'refresh_token' => null,
+        ],
+    ]);
+
     Livewire::test(SocialPhoneCheck::class)
         ->set('cell_phone', '5551234567')
         ->call('save')
-        ->assertRedirect(route('dashboard'));
+        ->assertHasErrors(['cell_phone'])
+        ->set('cell_phone', '5559876543')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('social.profile.complete'));
 
-    expect(SocialAccount::where('user_id', $user->id)->where('provider', 'google')->exists())->toBeTrue();
-    expect(Auth::id())->toBe($user->id);
-    // Only one user with this cell phone (no duplicate account created).
-    expect(User::where('cell_phone', '5551234567')->count())->toBe(1);
-    expect(session()->has('social_oauth_payload'))->toBeFalse();
-    expect(LoginEvent::where('user_id', $user->id)->value('method'))->toBe(LoginMethod::Google);
+    $newUser = User::where('email', 'new.person@example.com')->firstOrFail();
+    expect($newUser->cell_phone)->toBe('5559876543');
+    expect(Auth::id())->toBe($newUser->id);
 });
 
 // ── Returning users ───────────────────────────────────────────────────────────

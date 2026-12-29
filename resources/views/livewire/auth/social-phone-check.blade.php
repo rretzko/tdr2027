@@ -2,14 +2,14 @@
     <div class="flex flex-col gap-2 text-center">
         <flux:heading size="xl">One more step</flux:heading>
         <flux:subheading>
-            Enter your cell phone number so we can link your account or create a new one.
+            Enter your cell phone number to create your account.
         </flux:subheading>
     </div>
 
-    <flux:callout color="blue" icon="information-circle" heading="Why your cell phone?">
+    <flux:callout color="blue" icon="information-circle" heading="Already have an account?">
         <flux:callout.text>
             Your cell phone is your unique identifier on TheDirectorsRoom.com. If you already
-            have an account, entering your phone will connect it to this login method.
+            have an account, <flux:link :href="route('login')" wire:navigate>log in with your password</flux:link> instead.
         </flux:callout.text>
     </flux:callout>
 
