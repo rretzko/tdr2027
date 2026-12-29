@@ -36,42 +36,29 @@ class SocialPhoneCheck extends Component
 
         $phone = preg_replace('/\D/', '', $this->cell_phone);
 
-        $existingUser = User::where('cell_phone', $phone)->first();
+        // A matching phone is never treated as proof of account ownership:
+        // nothing here verifies the visitor controls that number, so linking
+        // the social login to (and signing in as) its owner would hand any
+        // account to anyone who knows the owner's cell phone. The owner signs
+        // in with their password instead; the OAuth payload stays in the
+        // session so a mistyped number can simply be corrected.
+        if (User::where('cell_phone', $phone)->exists()) {
+            $this->addError('cell_phone', 'This cell phone is already on a TheDirectorsRoom.com account. Log in with your email or cell phone and password instead. If you have forgotten your password, use "Forgot your password?" on the login page.');
 
-        DB::transaction(function () use ($phone, $payload, $existingUser) {
-            if ($existingUser !== null) {
-                SocialAccount::firstOrCreate(
-                    [
-                        'provider' => $payload['provider'],
-                        'provider_user_id' => $payload['provider_user_id'],
-                    ],
-                    [
-                        'user_id' => $existingUser->id,
-                        'provider_token' => $payload['token'],
-                        'provider_refresh_token' => $payload['refresh_token'],
-                        'provider_avatar' => $payload['avatar'],
-                    ],
-                );
+            return;
+        }
 
-                Auth::login($existingUser, remember: true);
-                LoginEvent::record($existingUser, LoginMethod::from($payload['provider']));
-                session()->regenerate();
-            } else {
-                $user = $this->registerSocialTeacher($phone, $payload);
+        DB::transaction(function () use ($phone, $payload) {
+            $user = $this->registerSocialTeacher($phone, $payload);
 
-                Auth::login($user, remember: true);
-                LoginEvent::record($user, LoginMethod::from($payload['provider']));
-                session()->regenerate();
-            }
+            Auth::login($user, remember: true);
+            LoginEvent::record($user, LoginMethod::from($payload['provider']));
+            session()->regenerate();
         });
 
         session()->forget('social_oauth_payload');
 
-        if ($existingUser !== null) {
-            $this->redirect(route('dashboard'), navigate: true);
-        } else {
-            $this->redirect(route('social.profile.complete'), navigate: true);
-        }
+        $this->redirect(route('social.profile.complete'), navigate: true);
     }
 
     /** @param array<string, mixed> $payload */
