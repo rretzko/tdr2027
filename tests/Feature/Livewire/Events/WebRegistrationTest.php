@@ -21,9 +21,12 @@ use function Pest\Laravel\actingAs;
 
 uses(RefreshDatabase::class);
 
-function makeWebRegVersion(): Version
+function makeWebRegVersion(bool $impersonationApproved = true): Version
 {
-    $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $event = Event::factory()->create([
+        'organization_id' => Organization::factory()->create()->id,
+        'impersonation_approved_at' => $impersonationApproved ? now() : null,
+    ]);
 
     return Version::factory()->create(['event_id' => $event->id]);
 }
@@ -841,4 +844,63 @@ test('transferStudents rejects an invited To teacher who is not active at the ch
         ->set('selectedStudentIds', [$student->id])
         ->call('transferStudents')
         ->assertStatus(403);
+});
+
+// Impersonation gate: an Event any teacher can create must be approved by the
+// Founder before its managers can log in as other users.
+
+test('impersonate refuses when the Founder has not approved the Event', function () {
+    $version = makeWebRegVersion(impersonationApproved: false);
+    $manager = User::factory()->create();
+    grantVersionRole($manager, $version, 'Event Manager');
+
+    $teacherUser = User::factory()->create();
+    $teacher = Teacher::factory()->create(['user_id' => $teacherUser->id, 'onboarding_completed_at' => now()]);
+    inviteWebRegTeacher($version, $teacher);
+
+    Livewire::actingAs($manager)
+        ->test(WebRegistration::class, ['version' => $version])
+        ->call('impersonate', $teacherUser->id)
+        ->assertNoRedirect();
+
+    expect(auth()->id())->toBe($manager->id)
+        ->and(session()->has('impersonator_id'))->toBeFalse();
+});
+
+test('previewAsStudent refuses when the Founder has not approved the Event', function () {
+    $version = makeWebRegVersion(impersonationApproved: false);
+    $manager = User::factory()->create();
+    grantVersionRole($manager, $version, 'Event Manager');
+
+    $student = Student::factory()->create();
+    $candidate = Candidate::factory()->create(['student_id' => $student->id, 'version_id' => $version->id]);
+
+    Livewire::actingAs($manager)
+        ->test(WebRegistration::class, ['version' => $version])
+        ->call('previewAsStudent', $candidate->id)
+        ->assertNoRedirect();
+
+    expect(auth()->id())->toBe($manager->id)
+        ->and(session()->has('impersonator_id'))->toBeFalse();
+});
+
+test('impersonate refuses to nest inside an existing impersonation session', function () {
+    $version = makeWebRegVersion();
+    $manager = User::factory()->create();
+    grantVersionRole($manager, $version, 'Web Registration Manager');
+
+    $teacherUser = User::factory()->create();
+    $teacher = Teacher::factory()->create(['user_id' => $teacherUser->id, 'onboarding_completed_at' => now()]);
+    inviteWebRegTeacher($version, $teacher);
+
+    $originalImpersonator = User::factory()->create();
+    session(['impersonator_id' => $originalImpersonator->id]);
+
+    Livewire::actingAs($manager)
+        ->test(WebRegistration::class, ['version' => $version])
+        ->call('impersonate', $teacherUser->id)
+        ->assertNoRedirect();
+
+    expect(auth()->id())->toBe($manager->id)
+        ->and(session('impersonator_id'))->toBe($originalImpersonator->id);
 });
