@@ -52,14 +52,23 @@ class VersionApplication extends Model
         return $this->getRawOriginal('status') === VersionApplicationStatus::Published->value;
     }
 
+    /**
+     * Fills {{token}} placeholders in a Purifier-cleaned body. The result is
+     * printed raw ({!! !!} on screen, DomPDF for the PDF), and the values
+     * come from data other people control (a student's own name, emergency
+     * contact, school, Version name), so each value is HTML-escaped here —
+     * Purifier only ever saw the body, never these values. strtr(), not
+     * str_replace(): it doesn't re-scan replaced text, so a value that
+     * itself contains "{{teacherCellPhone}}" is not expanded a second time.
+     */
     public static function mergeTokens(string $body, CandidateApplicationData $data): string
     {
-        $tokens = $data->toTokenMap();
+        $replacements = [];
 
-        return str_replace(
-            array_map(fn (string $key): string => "{{{$key}}}", array_keys($tokens)),
-            array_values($tokens),
-            $body,
-        );
+        foreach ($data->toTokenMap() as $key => $value) {
+            $replacements["{{{$key}}}"] = e($value);
+        }
+
+        return strtr($body, $replacements);
     }
 }

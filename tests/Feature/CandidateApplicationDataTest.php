@@ -8,6 +8,7 @@ use App\Models\EmergencyContact;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Models\Version;
+use App\Models\VersionApplication;
 use App\Models\VersionFee;
 use App\Support\CandidateApplicationData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -109,4 +110,49 @@ test('fromCandidate shows a waived fee as 0.00 in tokens and flags it as waived'
         ->and($data->participationFeeWaived)->toBeFalse()
         ->and($data->participationFee)->toBe('5.00')
         ->and($data->toTokenMap()['registrationFee'])->toBe('0.00');
+});
+
+test('VersionApplication::mergeTokens HTML-escapes values the student controls', function () {
+    $version = Version::factory()->create();
+    $teacher = Teacher::factory()->create();
+    actingAs(User::factory()->create());
+
+    $candidate = Candidate::factory()->create([
+        'version_id' => $version->id,
+        'teacher_id' => $teacher->id,
+        'program_name' => '<script>alert("x")</script>',
+    ]);
+    $emergencyContact = EmergencyContact::factory()->create([
+        'student_id' => $candidate->student_id,
+        'name' => '<img src=x onerror=alert(2)>',
+    ]);
+    $candidate->update(['emergency_contact_id' => $emergencyContact->id]);
+
+    $data = CandidateApplicationData::fromCandidate($candidate->load([
+        'student.user', 'student.emergencyContacts', 'teacher.user', 'school', 'voicePart', 'version.fees', 'version.dates', 'version.event.organization',
+    ]));
+
+    $result = VersionApplication::mergeTokens('<p>{{candidateFullName}} | {{emergencyContactName}}</p>', $data);
+
+    expect($result)->toBe('<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; | &lt;img src=x onerror=alert(2)&gt;</p>')
+        ->and($result)->not->toContain('<script')
+        ->and($result)->not->toContain('<img');
+});
+
+test('VersionApplication::mergeTokens does not expand a token typed into a student value', function () {
+    $version = Version::factory()->create();
+    $teacher = Teacher::factory()->create();
+    actingAs(User::factory()->create());
+
+    $candidate = Candidate::factory()->create([
+        'version_id' => $version->id,
+        'teacher_id' => $teacher->id,
+        'program_name' => '{{teacherCellPhone}}',
+    ]);
+
+    $data = CandidateApplicationData::fromCandidate($candidate->load([
+        'student.user', 'student.emergencyContacts', 'teacher.user', 'school', 'voicePart', 'version.fees', 'version.dates', 'version.event.organization',
+    ]));
+
+    expect(VersionApplication::mergeTokens('{{candidateFullName}}', $data))->toBe('{{teacherCellPhone}}');
 });
