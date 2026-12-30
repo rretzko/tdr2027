@@ -7,9 +7,11 @@ namespace App\Jobs;
 use App\Enums\PaymentTransactionStatus;
 use App\Enums\Vendor;
 use App\Models\PaymentTransaction;
+use App\Models\Version;
 use App\Services\Payments\Dto\WebhookEvent;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -20,6 +22,13 @@ use Illuminate\Support\Facades\Log;
  * epayment-integration.md §2.4. Dispatched after the webhook controller has
  * already verified the signature and responded 200, so a slow/failed run
  * here never causes the vendor to retry the whole delivery.
+ *
+ * Scoped to the Event whose webhook key verified the delivery ($eventId).
+ * Any Event Manager — including a teacher who created their own Event —
+ * enters that Event's Square signature key, so a validly signed payload
+ * only proves it came from *that* Event's business, never another's. An
+ * unscoped lookup let a forged "COMPLETED" sent through one Event settle a
+ * transaction belonging to a different Event.
  */
 class ProcessPaymentWebhookJob implements ShouldQueue
 {
@@ -30,19 +39,30 @@ class ProcessPaymentWebhookJob implements ShouldQueue
 
     public int $tries = 3;
 
+    /**
+     * Always set by the constructor. Declared with a null default (not
+     * promoted) because unserialize() applies declared defaults: a job
+     * queued before this property existed comes back as null rather than
+     * uninitialized — see transactionQuery().
+     */
+    private ?int $eventId = null;
+
     public function __construct(
         private readonly Vendor $vendor,
         private readonly WebhookEvent $event,
-    ) {}
+        int $eventId,
+    ) {
+        $this->eventId = $eventId;
+    }
 
     public function handle(): void
     {
-        $transaction = PaymentTransaction::where('vendor', $this->vendor)
+        $transaction = $this->transactionQuery()
             ->where('vendor_transaction_id', $this->event->vendorTransactionId)
             ->first();
 
         if ($transaction === null && $this->event->vendorCaptureId !== null) {
-            $transaction = PaymentTransaction::where('vendor', $this->vendor)
+            $transaction = $this->transactionQuery()
                 ->where('raw_payload->resource->id', $this->event->vendorCaptureId)
                 ->first();
         }
@@ -108,6 +128,33 @@ class ProcessPaymentWebhookJob implements ShouldQueue
                 ? ($transaction->paid_at ?? now())
                 : $transaction->paid_at,
         ]);
+    }
+
+    /**
+     * This vendor's transactions, limited to Versions of the Event the
+     * delivery was verified for.
+     *
+     * @return Builder<PaymentTransaction>
+     */
+    private function transactionQuery(): Builder
+    {
+        $query = PaymentTransaction::where('vendor', $this->vendor);
+
+        // A job queued before $eventId existed unserializes with it null.
+        // Those few were verified and queued under the old code; dropping
+        // one could lose a real completion (and invite a second payment),
+        // so they keep the old lookup, logged. Remove after the release.
+        if ($this->eventId === null) {
+            Log::warning('ProcessPaymentWebhookJob: legacy job without event_id, processed unscoped', [
+                'vendor' => $this->vendor->value,
+                'vendor_transaction_id' => $this->event->vendorTransactionId,
+            ]);
+
+            return $query;
+        }
+
+        // withTrashed(): a refund on a soft-deleted Version still belongs to this Event.
+        return $query->whereIn('version_id', Version::withTrashed()->where('event_id', $this->eventId)->select('id'));
     }
 
     private function statusRank(PaymentTransactionStatus $status): int

@@ -37,7 +37,7 @@ class SquareWebhookController extends Controller
             return response()->noContent();
         }
 
-        ProcessPaymentWebhookJob::dispatch(Vendor::Square, $webhookEvent);
+        ProcessPaymentWebhookJob::dispatch(Vendor::Square, $webhookEvent, $event->id);
 
         return response()->noContent();
     }

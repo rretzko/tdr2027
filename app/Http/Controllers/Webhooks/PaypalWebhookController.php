@@ -36,7 +36,7 @@ class PaypalWebhookController extends Controller
             return response()->noContent();
         }
 
-        ProcessPaymentWebhookJob::dispatch(Vendor::Paypal, $webhookEvent);
+        ProcessPaymentWebhookJob::dispatch(Vendor::Paypal, $webhookEvent, $event->id);
 
         return response()->noContent();
     }
