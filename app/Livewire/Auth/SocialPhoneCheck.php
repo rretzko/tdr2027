@@ -75,8 +75,12 @@ class SocialPhoneCheck extends Component
             'cell_phone' => $phone,
         ]);
 
-        if ($payload['email'] !== null) {
+        // Only an address the provider vouches for (Google's email_verified)
+        // counts as verified; otherwise the usual verification email goes out.
+        if ($payload['email'] !== null && ($payload['email_verified'] ?? false) === true) {
             $user->markEmailAsVerified();
+        } elseif ($payload['email'] !== null) {
+            $user->sendEmailVerificationNotification();
         }
 
         Teacher::create(['user_id' => $user->id]);

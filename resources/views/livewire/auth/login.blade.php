@@ -4,6 +4,17 @@
         <flux:subheading>Enter your email or cell phone and password below to log in</flux:subheading>
     </div>
 
+    {{-- Messages from the Google/Facebook callback, which redirects here. --}}
+    @if (session('social_notice'))
+        <flux:callout variant="warning" icon="information-circle">
+            <flux:callout.text>{{ session('social_notice') }}</flux:callout.text>
+        </flux:callout>
+    @elseif (session('errors')?->first('email'))
+        <flux:callout variant="danger" icon="exclamation-triangle">
+            <flux:callout.text>{{ session('errors')->first('email') }}</flux:callout.text>
+        </flux:callout>
+    @endif
+
     <form wire:submit="login" class="flex flex-col gap-6">
         <flux:input
             wire:model="identifier"

@@ -168,7 +168,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
      */
     public function isFounder(): bool
     {
-        return $this->email === 'rick@mfrholdings.com';
+        // Verified too: an email change clears email_verified_at, so an account
+        // that ever got this address without proving it owns the mailbox
+        // (e.g. if the Founder moved to another address) is never the Founder.
+        return $this->email === 'rick@mfrholdings.com'
+            && $this->email_verified_at !== null;
     }
 
     public function getSortNameAttribute(): string
