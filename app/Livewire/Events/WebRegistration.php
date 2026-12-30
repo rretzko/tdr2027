@@ -278,6 +278,10 @@ class WebRegistration extends Component
     {
         abort_unless($roles->canManageWebRegistration(Auth::user(), $this->version), 403);
 
+        if (! $this->impersonationAllowed()) {
+            return;
+        }
+
         $target = User::query()->whereHas('teacher')->findOrFail($userId);
 
         $invitedTeacherIds = $eligibility->invitedTeachers($this->version)->pluck('id');
@@ -312,6 +316,10 @@ class WebRegistration extends Component
     {
         abort_unless($roles->canManageWebRegistration(Auth::user(), $this->version), 403);
 
+        if (! $this->impersonationAllowed()) {
+            return;
+        }
+
         $candidate = Candidate::where('version_id', $this->version->id)->find($candidateId);
         abort_if($candidate === null, 404);
 
@@ -325,6 +333,30 @@ class WebRegistration extends Component
         Auth::login($target);
 
         $this->redirect(route('sfdi.events.candidate', $candidate), navigate: true);
+    }
+
+    /**
+     * Shared gate for impersonate() and previewAsStudent(), which both log
+     * the manager in as another real user. Refuses with an explanation
+     * (the buttons stay visible) when the Founder hasn't approved this
+     * Event, or when this session is itself already an impersonation —
+     * nesting would overwrite impersonator_id and lose the original user.
+     */
+    private function impersonationAllowed(): bool
+    {
+        if (session()->has('impersonator_id')) {
+            Flux::toast(text: 'You are already logged in as someone else. Return to your own account first, then try again.', variant: 'warning');
+
+            return false;
+        }
+
+        if (! $this->version->event->allowsImpersonation()) {
+            Flux::toast(text: "Logging in as a teacher or student isn't turned on for {$this->version->event->name} yet. Contact TheDirectorsRoom.com support to have it enabled.", variant: 'warning');
+
+            return false;
+        }
+
+        return true;
     }
 
     public function transferStudents(TeacherStudentTransferService $service, VersionRoleAssignmentService $roles): void

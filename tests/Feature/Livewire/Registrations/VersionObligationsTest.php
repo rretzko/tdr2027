@@ -220,3 +220,15 @@ test('accept aborts with 404 when there is no published obligation', function ()
         ->call('accept')
         ->assertStatus(404);
 });
+
+test('a published obligation shows an Event-Manager-set Version name as text, never as live HTML', function () {
+    $teacher = makeObligationsTeacher();
+    $version = Version::factory()->create(['short_name' => '<img src=x onerror=alert(1)>']);
+    inviteTeacherToVersion($teacher, $version);
+    publishObligationFor($version, '<p>Welcome to {{versionShortName}}.</p>');
+
+    Livewire::actingAs($teacher->user)
+        ->test(VersionObligations::class, ['version' => $version])
+        ->assertSeeHtml('Welcome to &lt;img src=x onerror=alert(1)&gt;.')
+        ->assertDontSeeHtml('<img src=x onerror=alert(1)>');
+});

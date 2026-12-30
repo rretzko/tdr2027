@@ -50,7 +50,7 @@ test('an Event-Manager-student-preview session can reach the shared sfdi routes'
         ->assertOk();
 });
 
-test('an Event-Manager-student-preview session can still reach Livewire\'s own update endpoint (every wire:click/save/modal goes through it, regardless of page)', function () {
+test('an Event-Manager-student-preview session can still reach Livewire\'s own update endpoint for components on an allowed page', function () {
     // Exercised as a direct unit call against the middleware, not via a real
     // HTTP request to a registered route: this whole test suite shares one
     // PHP process, so registering a fake global route named
@@ -73,7 +73,11 @@ test('an Event-Manager-student-preview session can still reach Livewire\'s own u
 
     foreach (['default-livewire.update', 'tenant.livewire.update'] as $routeName) {
         $route = (new RoutingRoute(['POST'], '/never-registered', fn () => null))->name($routeName);
-        $request = Request::create('/never-registered', 'POST');
+        // An update from a component rendered on an allowed page — the
+        // preview's own candidate page (see ImpersonationLivewireOriginTest
+        // for refused origins).
+        $snapshot = (string) json_encode(['memo' => ['path' => "sfdi/events/{$candidate->id}"]]);
+        $request = Request::create('/never-registered', 'POST', ['components' => [['snapshot' => $snapshot]]]);
         $request->setRouteResolver(fn () => $route);
 
         $response = (new RestrictEventManagerStudentImpersonation)->handle($request, fn () => response('ok'));

@@ -40,6 +40,10 @@
 
                                 @if ($school->pivot->verified_at)
                                     <flux:badge color="green" size="sm" class="shrink-0">Verified</flux:badge>
+                                @elseif ($school->pivot->school_email_confirmed_at)
+                                    <flux:tooltip content="Confirmed. TheDirectorsRoom.com will approve the link, usually within a day.">
+                                        <flux:badge color="amber" size="sm" class="shrink-0">Awaiting approval</flux:badge>
+                                    </flux:tooltip>
                                 @else
                                     <flux:badge color="amber" size="sm" class="shrink-0">Pending</flux:badge>
                                 @endif
@@ -146,6 +150,10 @@
 
                                     @if ($school->pivot->verified_at)
                                         <flux:badge color="green" size="sm" class="shrink-0">Verified</flux:badge>
+                                    @elseif ($school->pivot->school_email_confirmed_at)
+                                        <flux:tooltip content="Confirmed. TheDirectorsRoom.com will approve the link, usually within a day.">
+                                            <flux:badge color="amber" size="sm" class="shrink-0">Awaiting approval</flux:badge>
+                                        </flux:tooltip>
                                     @else
                                         <flux:badge color="amber" size="sm" class="shrink-0">Pending</flux:badge>
                                     @endif

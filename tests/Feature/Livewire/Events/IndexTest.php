@@ -192,3 +192,60 @@ test('dismissOrientation persists the dismissal for the acting user', function (
 
     expect($founder->fresh()->dismissed_events_index_orientation_at)->not->toBeNull();
 });
+
+// Founder approval for Web Registration impersonation (Event::allowsImpersonation()).
+
+test('the Founder can turn impersonation approval on and off for an Event', function () {
+    $founder = makeFounder();
+    $event = Event::factory()->create(['impersonation_approved_at' => null]);
+
+    Livewire::actingAs($founder)
+        ->test(Index::class)
+        ->call('edit', $event->id)
+        ->assertSet('edit_impersonation_approved', false)
+        ->set('edit_impersonation_approved', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($event->refresh()->allowsImpersonation())->toBeTrue();
+
+    Livewire::actingAs($founder)
+        ->test(Index::class)
+        ->call('edit', $event->id)
+        ->assertSet('edit_impersonation_approved', true)
+        ->set('edit_impersonation_approved', false)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($event->refresh()->allowsImpersonation())->toBeFalse();
+});
+
+test('re-saving an approved Event keeps its original approval time', function () {
+    $founder = makeFounder();
+    $approvedAt = now()->subMonth()->startOfSecond();
+    $event = Event::factory()->create(['impersonation_approved_at' => $approvedAt]);
+
+    Livewire::actingAs($founder)
+        ->test(Index::class)
+        ->call('edit', $event->id)
+        ->set('edit_name', 'Renamed Event')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($event->refresh()->getRawOriginal('impersonation_approved_at'))->toBe($approvedAt->toDateTimeString());
+});
+
+test('a new Event starts without impersonation approval', function () {
+    $founder = makeFounder();
+    $organization = Organization::factory()->create();
+
+    Livewire::actingAs($founder)
+        ->test(Index::class)
+        ->call('add')
+        ->set('edit_name', 'Unapproved Event')
+        ->set('edit_organization_id', (string) $organization->id)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Event::where('name', 'Unapproved Event')->firstOrFail()->allowsImpersonation())->toBeFalse();
+});

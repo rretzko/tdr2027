@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Enums\TeacherRole;
+use App\Mail\FounderAlertMail;
+use App\Mail\ReplacedTeacherNoticeMail;
 use App\Models\CoTeacherGrant;
 use App\Models\Pivots\SchoolTeacher;
 use App\Models\Pivots\StudentTeacher;
@@ -11,7 +13,12 @@ use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Support\ClassOfCalculator;
+use App\Support\ReplacementTransferNotice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+
+use function Pest\Laravel\artisan;
+use function Pest\Laravel\travel;
 
 uses(RefreshDatabase::class);
 
@@ -207,41 +214,85 @@ test('updating an already-verified inactive link without touching verified_at le
     expect($pivot->refresh()->is_active)->toBeFalse();
 });
 
-test('verifying a replacement link by any update transfers the replaced teacher\'s current students', function () {
+function ownerOfObserverStudent(Student $student): int
+{
+    return (int) StudentTeacher::where('student_id', $student->id)->value('teacher_id');
+}
+
+test('verifying a replacement link emails the replaced teacher and moves nobody yet', function () {
+    Mail::fake();
     $school = School::factory()->create();
-    ['newLink' => $newLink, 'student' => $student] = replacementScenarioForObserver($school);
+    ['replaced' => $replaced, 'newLink' => $newLink, 'student' => $student] = replacementScenarioForObserver($school);
 
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->not->toBe($newLink->teacher_id);
-
-    // The path Schools\Index auto-verify, Founder\AddTeacher and the email link all share.
+    // The path the email link, Founder approve, AddTeacher and Director Upload all share.
     $newLink->update(['verified_at' => now()]);
 
-    expect($newLink->replacementTransferCount)->toBe(1);
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($newLink->teacher_id);
-    expect($newLink->refresh()->replacement_transferred_at)->not->toBeNull();
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, fn (ReplacedTeacherNoticeMail $mail): bool => $mail->hasTo($replaced->user->email)
+        && $mail->transferDate->format('Y-m-d') === now()->addDays(ReplacementTransferNotice::WAITING_DAYS)->format('Y-m-d'));
+    expect(ownerOfObserverStudent($student))->toBe($replaced->id)
+        ->and($newLink->refresh()->replacement_notified_at)->not->toBeNull()
+        ->and($newLink->replacement_transferred_at)->toBeNull();
 });
 
-test('creating an already-verified replacement link transfers the replaced teacher\'s current students', function () {
+test('creating an already-verified replacement link sends the notice', function () {
+    Mail::fake();
     $school = School::factory()->create();
-    ['newLink' => $newLink, 'student' => $student] = replacementScenarioForObserver($school, ['verified_at' => now()]);
+    ['replaced' => $replaced, 'student' => $student] = replacementScenarioForObserver($school, ['verified_at' => now()]);
 
-    expect($newLink->replacementTransferCount)->toBe(1);
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($newLink->teacher_id);
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, 1);
+    expect(ownerOfObserverStudent($student))->toBe($replaced->id);
 });
 
-test('an unverified replacement link does not transfer students', function () {
+test('an unverified replacement link sends no notice and moves nobody', function () {
+    Mail::fake();
     $school = School::factory()->create();
     ['replaced' => $replaced, 'newLink' => $newLink, 'student' => $student] = replacementScenarioForObserver($school);
 
     $newLink->update(['role' => TeacherRole::Coteacher->value]);
 
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($replaced->id);
-    expect($newLink->refresh()->replacement_transferred_at)->toBeNull();
+    Mail::assertNotSent(ReplacedTeacherNoticeMail::class);
+    expect(ownerOfObserverStudent($student))->toBe($replaced->id)
+        ->and($newLink->refresh()->replacement_notified_at)->toBeNull();
 });
 
-test('re-verifying after the annual reset does not re-run a completed transfer', function () {
+test('the students move once the waiting period passes with no objection', function () {
+    Mail::fake();
+    $school = School::factory()->create();
+    ['newLink' => $newLink, 'student' => $student, 'replaced' => $replaced] = replacementScenarioForObserver($school, ['verified_at' => now()]);
+
+    travel(ReplacementTransferNotice::WAITING_DAYS - 1)->days();
+    artisan('teachers:complete-replacement-transfers')->assertSuccessful();
+    expect(ownerOfObserverStudent($student))->toBe($replaced->id);
+
+    travel(1)->days();
+    travel(1)->minutes();
+    artisan('teachers:complete-replacement-transfers')->assertSuccessful();
+
+    expect(ownerOfObserverStudent($student))->toBe($newLink->teacher_id)
+        ->and($newLink->refresh()->replacement_transferred_at)->not->toBeNull();
+});
+
+test('an objection holds the transfer past the waiting period', function () {
+    Mail::fake();
+    $school = School::factory()->create();
+    ['newLink' => $newLink, 'student' => $student, 'replaced' => $replaced] = replacementScenarioForObserver($school, ['verified_at' => now()]);
+
+    ReplacementTransferNotice::object($newLink->refresh());
+    Mail::assertSent(FounderAlertMail::class);
+
+    travel(ReplacementTransferNotice::WAITING_DAYS + 1)->days();
+    artisan('teachers:complete-replacement-transfers')->assertSuccessful();
+
+    expect(ownerOfObserverStudent($student))->toBe($replaced->id)
+        ->and(ReplacementTransferNotice::isHeld($newLink->refresh()))->toBeTrue();
+});
+
+test('re-verifying after the annual reset does not send a second notice or re-run a completed transfer', function () {
+    Mail::fake();
     $school = School::factory()->create();
     ['replaced' => $replaced, 'newLink' => $newLink] = replacementScenarioForObserver($school, ['verified_at' => now()]);
+    travel(ReplacementTransferNotice::WAITING_DAYS + 1)->days();
+    artisan('teachers:complete-replacement-transfers')->assertSuccessful();
 
     // The replaced teacher later gains a student here (e.g. they came back).
     $later = Student::factory()->create();
@@ -251,39 +302,37 @@ test('re-verifying after the annual reset does not re-run a completed transfer',
         'subject' => 'chorus', 'role' => TeacherRole::Primary->value, 'is_active' => true,
     ]);
 
-    $newLink->update(['verified_at' => null, 'is_active' => false]);
+    $newLink->refresh()->update(['verified_at' => null, 'is_active' => false]);
     $newLink->update(['verified_at' => now()]);
+    travel(ReplacementTransferNotice::WAITING_DAYS + 1)->days();
+    artisan('teachers:complete-replacement-transfers')->assertSuccessful();
 
-    expect($newLink->replacementTransferCount)->toBe(0);
-    expect(StudentTeacher::where('student_id', $later->id)->value('teacher_id'))->toBe($replaced->id);
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, 1);
+    expect(ownerOfObserverStudent($later))->toBe($replaced->id);
 });
 
-test('picking a different replaced teacher on a verified link runs the transfer for them', function () {
+test('picking a different replaced teacher on a verified link notifies that teacher instead', function () {
+    Mail::fake();
     $school = School::factory()->create();
     ['newLink' => $newLink] = replacementScenarioForObserver($school, ['verified_at' => now()]);
 
     $other = Teacher::factory()->create();
     SchoolTeacher::create(['school_id' => $school->id, 'teacher_id' => $other->id, 'role' => TeacherRole::Primary->value, 'is_active' => false]);
-    $otherStudent = Student::factory()->create();
-    $school->students()->attach($otherStudent->id, ['is_active' => true, 'class_of' => ClassOfCalculator::classOfFromGrade(11, $school->senior_year)]);
-    StudentTeacher::create([
-        'student_id' => $otherStudent->id, 'teacher_id' => $other->id, 'school_id' => $school->id,
-        'subject' => 'chorus', 'role' => TeacherRole::Primary->value, 'is_active' => true,
-    ]);
 
-    $newLink->update(['replaced_teacher_id' => $other->id]);
+    $newLink->refresh()->update(['replaced_teacher_id' => $other->id]);
 
-    expect($newLink->replacementTransferCount)->toBe(1);
-    expect(StudentTeacher::where('student_id', $otherStudent->id)->value('teacher_id'))->toBe($newLink->teacher_id);
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, fn (ReplacedTeacherNoticeMail $mail): bool => $mail->hasTo($other->user->email));
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, 2);
 });
 
-test('verifying an inactive replacement link reactivates it and transfers', function () {
+test('verifying an inactive replacement link reactivates it and sends the notice', function () {
+    Mail::fake();
     $school = School::factory()->create();
-    ['newLink' => $newLink, 'student' => $student] = replacementScenarioForObserver($school, ['is_active' => false]);
+    ['newLink' => $newLink] = replacementScenarioForObserver($school, ['is_active' => false]);
 
-    // updating() reactivates on verification, so the transfer sees an active link.
+    // updating() reactivates on verification, so the notice sees an active link.
     $newLink->update(['verified_at' => now()]);
 
     expect($newLink->refresh()->is_active)->toBeTrue();
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($newLink->teacher_id);
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, 1);
 });

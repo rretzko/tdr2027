@@ -2085,3 +2085,23 @@ test('on return from Square, a paid teacher checkout is confirmed straight away 
 
     expect($transaction->refresh()->getRawOriginal('status'))->toBe('completed');
 });
+
+test('the Application view modal shows a student-entered name as text, never as live HTML', function () {
+    $teacher = makeCandidateDetailTeacher();
+    $version = Version::factory()->create(['application_type' => ApplicationType::EApplication->value]);
+    $application = publishCandidateApplicationFor($version);
+    $application->update(['student_endorsement_body' => '<p>I, {{candidateFullName}}, agree.</p>']);
+
+    actingAs($teacher->user);
+    $candidate = Candidate::factory()->create([
+        'version_id' => $version->id,
+        'teacher_id' => $teacher->id,
+        'program_name' => '<img src=x onerror=alert(1)>',
+    ]);
+
+    Livewire::actingAs($teacher->user)
+        ->test(CandidateDetail::class, ['version' => $version, 'candidate' => $candidate])
+        ->call('viewApplication')
+        ->assertSeeHtml('I, &lt;img src=x onerror=alert(1)&gt;, agree.')
+        ->assertDontSeeHtml('<img src=x onerror=alert(1)>');
+});

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'organization_id', 'name', 'short_name', 'logo_url', 'logo_alt',
     'status', 'frequency', 'audition_count', 'ensemble_count',
     'platform_fee_per_registrant_cents', 'platform_fee_includes_storage',
+    'impersonation_approved_at',
 ])]
 class Event extends Model
 {
@@ -35,6 +36,7 @@ class Event extends Model
             'frequency' => Frequency::class,
             'platform_fee_per_registrant_cents' => 'integer',
             'platform_fee_includes_storage' => 'boolean',
+            'impersonation_approved_at' => 'datetime',
         ];
     }
 
@@ -44,6 +46,17 @@ class Event extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Whether the Founder has approved this Event's managers to log in as
+     * other users from Web Registration ("Impersonate teacher" / "Preview
+     * as student"). Any teacher can create an Event and become its Event
+     * Manager, so that power can't come with the role alone.
+     */
+    public function allowsImpersonation(): bool
+    {
+        return $this->getRawOriginal('impersonation_approved_at') !== null;
     }
 
     /**

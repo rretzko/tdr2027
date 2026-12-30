@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\Candidate;
+use App\Support\LivewireOrigin;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -31,21 +33,13 @@ use Symfony\Component\HttpFoundation\Response;
  * is allowed for the same reason: always leave at least one guaranteed way
  * out that doesn't depend on this list being exhaustive.
  *
- * Livewire's own update endpoint (named `livewire.update`, or
- * `default-livewire.update` before a custom name is applied — see
- * vendor/livewire/livewire's HandleRequests::findUpdateRoute(), which
- * matches by suffix for the same reason) carries EVERY component
- * interaction — every wire:click, form save, modal open — regardless of
- * which page initiated it, so it can't be scoped by route name the way a
- * page load can. It's allowed unconditionally here: the candidate lock
- * still holds because Livewire's own signed component snapshot ties a
- * hydrated component to the exact candidate it was rendered for (it can't
- * be swapped via this endpoint), and the write-action guards
- * (Show::isEventManagerPreviewSession(), School::join()) check the session
- * scope directly inside the component method, independent of the route
- * that carried the request. Without this, no button/save/modal on an
- * otherwise-allowed page actually works (2026-09-10: surfaced via "Skip
- * Tour" 403ing, but it affected every interaction on the page).
+ * Livewire's update endpoint carries component interactions from any page,
+ * so it is judged by the page each component was rendered on
+ * (LivewireOrigin) under the same rules as a page load: sfdi.* (with the
+ * candidate lock) or the shared routes. Allowing it outright let a tab
+ * opened before the preview began keep running as the previewed student.
+ * The write-action guards (Show::isEventManagerPreviewSession(),
+ * School::join()) still check the session scope inside the component.
  */
 class RestrictEventManagerStudentImpersonation
 {
@@ -60,25 +54,44 @@ class RestrictEventManagerStudentImpersonation
             return $next($request);
         }
 
-        $routeName = $request->route()?->getName();
+        $route = $request->route();
+        $routeName = $route instanceof Route ? $route->getName() : null;
 
-        if ($routeName === null) {
+        if (LivewireOrigin::isUpdateRequest($routeName)) {
+            $origins = LivewireOrigin::routes($request);
+
+            abort_unless($origins !== [] && collect($origins)->every(
+                fn (?Route $origin): bool => $origin !== null && $this->isAllowed($origin),
+            ), 403);
+
             return $next($request);
         }
 
-        $allowed = str_starts_with($routeName, 'sfdi.')
-            || in_array($routeName, self::ALLOWED_ROUTES, true)
-            || str_ends_with($routeName, 'livewire.update');
-
-        abort_unless($allowed, 403);
-
-        if ($routeName === 'sfdi.events.candidate') {
-            $routeCandidate = $request->route('candidate');
-            $candidateId = $routeCandidate instanceof Candidate ? $routeCandidate->id : (int) $routeCandidate;
-
-            abort_if($candidateId !== (int) session('impersonation_candidate_id'), 403);
+        if (! $route instanceof Route || $routeName === null) {
+            return $next($request);
         }
 
+        abort_unless($this->isAllowed($route), 403);
+
         return $next($request);
+    }
+
+    private function isAllowed(Route $route): bool
+    {
+        $routeName = $route->getName();
+
+        if ($routeName === null
+            || (! str_starts_with($routeName, 'sfdi.') && ! in_array($routeName, self::ALLOWED_ROUTES, true))) {
+            return false;
+        }
+
+        if ($routeName === 'sfdi.events.candidate') {
+            $routeCandidate = $route->parameter('candidate');
+            $candidateId = $routeCandidate instanceof Candidate ? $routeCandidate->id : (int) $routeCandidate;
+
+            return $candidateId === (int) session('impersonation_candidate_id');
+        }
+
+        return true;
     }
 }

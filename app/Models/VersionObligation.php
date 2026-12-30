@@ -48,18 +48,19 @@ class VersionObligation extends Model
         return $this->getRawOriginal('status') === VersionObligationStatus::Published->value;
     }
 
+    /**
+     * Fills {{token}} placeholders in a Purifier-cleaned body. The result is
+     * printed raw, and any Event Manager — including a teacher who created
+     * their own Event — sets the Version names, so each value is
+     * HTML-escaped here (Purifier never saw them). strtr() doesn't re-scan
+     * replaced text, so a value containing a token isn't expanded again.
+     */
     public static function mergeTokens(string $body, Version $version): string
     {
-        $values = [
-            'versionShortName' => $version->short_name,
-            'versionName' => $version->name,
-        ];
-
-        return str_replace(
-            array_map(fn (string $key): string => "{{{$key}}}", array_keys($values)),
-            array_values($values),
-            $body,
-        );
+        return strtr($body, [
+            '{{versionShortName}}' => e((string) $version->short_name),
+            '{{versionName}}' => e((string) $version->name),
+        ]);
     }
 
     /**

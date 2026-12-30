@@ -437,7 +437,7 @@ class DirectorUploadService
                     'role' => $row->role,
                     'is_active' => true,
                     'school_email' => $row->schoolEmail,
-                    'verified_at' => now(),
+                    'verified_at' => $this->uploadMayVerify($version, $actor, $school->id, $teacher, $row->schoolEmail, null) ? now() : null,
                 ]);
                 $result->newSchoolLinks++;
             } else {
@@ -447,7 +447,8 @@ class DirectorUploadService
                     $changes['is_active'] = true;
                 }
 
-                if ($link->verified_at === null) {
+                if ($link->verified_at === null
+                    && $this->uploadMayVerify($version, $actor, $school->id, $teacher, $link->school_email ?? $row->schoolEmail, $link->approved_school_email)) {
                     $changes['verified_at'] = now();
                 }
 
@@ -474,6 +475,25 @@ class DirectorUploadService
 
             $result->add($row, 'invited', "Invited ({$school->name}).");
         });
+    }
+
+    /**
+     * A verified link opens the school's students to that teacher, and any
+     * teacher can create an Event and run Director Upload as its manager. So
+     * an upload verifies a link only when the Founder runs it, the Event is
+     * Founder-approved (events.impersonation_approved_at), or the address is
+     * already trusted for the school (SchoolTeacher::trustsSchoolEmail()).
+     * Otherwise the link is created unverified, like a teacher adding the
+     * school themselves.
+     */
+    private function uploadMayVerify(Version $version, User $actor, int $schoolId, Teacher $teacher, ?string $schoolEmail, ?string $approvedEmail): bool
+    {
+        if ($actor->isFounder() || $version->event?->allowsImpersonation() === true) {
+            return true;
+        }
+
+        return $schoolEmail !== null
+            && SchoolTeacher::trustsSchoolEmail($schoolId, $teacher->id, $schoolEmail, $approvedEmail, $teacher->user);
     }
 
     private function maskEmail(?string $email): string

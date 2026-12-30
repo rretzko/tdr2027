@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models\Pivots;
 
+use App\Enums\SchoolType;
 use App\Enums\TeacherRole;
 use App\Models\School;
 use App\Models\Teacher;
+use App\Models\User;
 use App\Observers\SchoolTeacherObserver;
+use App\Support\CommercialEmailDomains;
 use Database\Factories\Pivots\SchoolTeacherFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -15,8 +18,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Support\Str;
 
-#[Fillable(['school_id', 'teacher_id', 'role', 'replacing_teacher_name', 'replaced_teacher_id', 'is_active', 'school_email', 'verified_at', 'replacement_transferred_at'])]
+#[Fillable(['school_id', 'teacher_id', 'role', 'replacing_teacher_name', 'replaced_teacher_id', 'is_active', 'school_email', 'verified_at', 'school_email_confirmed_at', 'approved_school_email', 'replacement_transferred_at', 'replacement_notified_at', 'replacement_objected_at'])]
 #[ObservedBy(SchoolTeacherObserver::class)]
 class SchoolTeacher extends Pivot
 {
@@ -28,13 +32,6 @@ class SchoolTeacher extends Pivot
     protected $table = 'school_teacher';
 
     /**
-     * Students moved by the most recent ReplacedTeacherStudentTransfer run that
-     * SchoolTeacherObserver triggered on this instance — not persisted; read back
-     * by the verification page/toasts right after the save that triggered it.
-     */
-    public int $replacementTransferCount = 0;
-
-    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -43,7 +40,10 @@ class SchoolTeacher extends Pivot
             'role' => TeacherRole::class,
             'is_active' => 'boolean',
             'verified_at' => 'datetime',
+            'school_email_confirmed_at' => 'datetime',
             'replacement_transferred_at' => 'datetime',
+            'replacement_notified_at' => 'datetime',
+            'replacement_objected_at' => 'datetime',
         ];
     }
 
@@ -101,5 +101,98 @@ class SchoolTeacher extends Pivot
             $this->is_active => 0,
             default => 2,
         };
+    }
+
+    /**
+     * The teacher clicked the link for this address, but it isn't trusted for
+     * the school yet, so the link waits on the Founder's Teacher Verification
+     * page. Still isPending(): no access until approved.
+     */
+    public function isAwaitingApproval(): bool
+    {
+        return filled($this->school_email)
+            && blank($this->verified_at)
+            && filled($this->school_email_confirmed_at);
+    }
+
+    /**
+     * Whether this link's school_email may be verified without the Founder.
+     * See trustsSchoolEmail().
+     */
+    public function schoolEmailIsTrusted(): bool
+    {
+        if (blank($this->school_email)) {
+            return false;
+        }
+
+        $teacher = $this->teacher()->with('user')->first();
+
+        return self::trustsSchoolEmail(
+            (int) $this->school_id,
+            (int) $this->teacher_id,
+            (string) $this->school_email,
+            $this->approved_school_email,
+            $teacher?->user,
+        );
+    }
+
+    /**
+     * Confirming a school email proves the teacher controls the address, not
+     * that it belongs to the school — anyone can own a non-Gmail domain. So an
+     * address is only trusted (verified without the Founder) when:
+     *
+     *  - it is the address (or another address on the domain) this same link
+     *    was approved with before, e.g. after the annual reset, or
+     *  - its domain matches an address the Founder (or the old rules) approved
+     *    for ANOTHER teacher at this school — never a personal provider such as
+     *    gmail.com, which proves nothing about a school, or
+     *  - the school is a studio, the address is the teacher's own verified
+     *    account email, and no other teacher has an approved link there yet
+     *    (a studio is normally one teacher's business; a second claimant waits).
+     */
+    public static function trustsSchoolEmail(int $schoolId, int $teacherId, string $email, ?string $approvedEmail, ?User $user): bool
+    {
+        $email = mb_strtolower(trim($email));
+
+        if ($email === '') {
+            return false;
+        }
+
+        if ($approvedEmail !== null && mb_strtolower(trim($approvedEmail)) === $email) {
+            return true;
+        }
+
+        $domain = self::emailDomain($email);
+        $isPersonalProvider = CommercialEmailDomains::matches($email);
+
+        // A new address on the domain this same link was already approved with.
+        if ($approvedEmail !== null && ! $isPersonalProvider && self::emailDomain($approvedEmail) === $domain) {
+            return true;
+        }
+
+        $otherApprovedEmails = self::query()
+            ->where('school_id', $schoolId)
+            ->where('teacher_id', '!=', $teacherId)
+            ->whereNotNull('approved_school_email')
+            ->pluck('approved_school_email');
+
+        if (! $isPersonalProvider
+            && $otherApprovedEmails->contains(fn (string $approved): bool => self::emailDomain($approved) === $domain)) {
+            return true;
+        }
+
+        // getRawOriginal(): Eloquent's value() would return the enum cast.
+        $isStudio = School::find($schoolId)?->getRawOriginal('type') === SchoolType::Studio->value;
+
+        return $isStudio
+            && $otherApprovedEmails->isEmpty()
+            && $user !== null
+            && $user->hasVerifiedEmail()
+            && mb_strtolower(trim((string) $user->email)) === $email;
+    }
+
+    public static function emailDomain(string $email): string
+    {
+        return mb_strtolower(trim(Str::afterLast($email, '@')));
     }
 }

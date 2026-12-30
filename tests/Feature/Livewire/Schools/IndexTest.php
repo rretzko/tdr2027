@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Livewire\Schools\Index;
+use App\Mail\FounderAlertMail;
+use App\Mail\ReplacedTeacherNoticeMail;
 use App\Mail\SchoolEmailVerificationMail;
 use App\Models\CoTeacherGrant;
 use App\Models\County;
@@ -15,6 +17,7 @@ use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Support\ClassOfCalculator;
+use App\Support\ReplacementTransferNotice;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -33,6 +36,24 @@ function makeOnboardedTeacherUser(): User
     Teacher::factory()->create(['user_id' => $user->id, 'onboarding_completed_at' => now()]);
 
     return $user;
+}
+
+/**
+ * Another teacher at $school whose address the Founder (or the old rules)
+ * approved — its domain then vouches for new teachers on the same domain.
+ */
+function seedApprovedSchoolDomain(School $school, string $emailOnDomain): void
+{
+    $domain = Str::afterLast($emailOnDomain, '@');
+
+    SchoolTeacher::create([
+        'school_id' => $school->id,
+        'teacher_id' => Teacher::factory()->create()->id,
+        'role' => 'primary',
+        'is_active' => true,
+        'school_email' => "colleague@{$domain}",
+        'verified_at' => now(),
+    ]);
 }
 
 test('the schools index page lists schools in a table', function () {
@@ -513,12 +534,14 @@ test('saveAdd records no replacement for a brand-new school, since there is no o
     expect($pivot->replaced_teacher_id)->toBeNull();
 });
 
-test('picking a replaced teacher on an auto-verified school transfers their current students and says so', function () {
+test('picking a replaced teacher on a trusted school email emails them and says when their students move', function () {
+    Mail::fake();
     $user = makeOnboardedTeacherUser();
     $school = School::factory()->create();
     $formerUser = User::factory()->create(['first_name' => 'Pat', 'last_name' => 'Former']);
     $former = Teacher::factory()->create(['user_id' => $formerUser->id]);
     $former->schools()->attach($school, ['role' => 'primary', 'is_active' => false]);
+    seedApprovedSchoolDomain($school, $user->email);
 
     $student = Student::factory()->create();
     $school->students()->attach($student->id, ['is_active' => true, 'class_of' => ClassOfCalculator::classOfFromGrade(11, $school->senior_year)]);
@@ -528,9 +551,10 @@ test('picking a replaced teacher on an auto-verified school transfers their curr
     ]);
 
     $user->teacher->schools()->attach($school, ['role' => 'primary', 'is_active' => true]);
+    $date = now()->addDays(ReplacementTransferNotice::WAITING_DAYS)->format('F j, Y');
 
-    // School email == the teacher's verified login email → auto-verified on save,
-    // the path that used to skip the transfer entirely.
+    // School email == the teacher's verified login email on a domain already
+    // approved here → verified on save, which starts the notice.
     Livewire::actingAs($user)
         ->test(Index::class)
         ->call('edit', $school->id)
@@ -540,10 +564,11 @@ test('picking a replaced teacher on an auto-verified school transfers their curr
         ->call('saveEdit')
         ->assertHasNoErrors()
         ->assertDispatched('toast-show', slots: [
-            'text' => "{$school->name} updated successfully. 1 current student was transferred to you.",
+            'text' => "{$school->name} updated successfully. We've let the teacher you replaced know. Their current students will move to you on {$date} unless they tell us they still teach there.",
         ]);
 
-    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($user->teacher->id);
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, fn (ReplacedTeacherNoticeMail $mail): bool => $mail->hasTo($formerUser->email));
+    expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($former->id);
 
     $pivot = SchoolTeacher::where('teacher_id', $user->teacher->id)->sole();
     expect($pivot->replaced_teacher_id)->toBe($former->id);
@@ -861,11 +886,12 @@ test('saveEdit leaves an unchanged school_email as-is and sends no mail', functi
     expect($pivot->verified_at)->not->toBeNull();
 });
 
-test('saveEdit auto-verifies school_email when it matches the teacher\'s own verified account email', function () {
+test('saveEdit auto-verifies school_email when it matches the teacher\'s own verified account email on a domain approved at the school', function () {
     Mail::fake();
 
     $user = makeOnboardedTeacherUser();
     $school = School::factory()->create();
+    seedApprovedSchoolDomain($school, $user->email);
 
     $user->teacher->schools()->attach($school, ['role' => 'primary', 'school_email' => null]);
 
@@ -881,6 +907,35 @@ test('saveEdit auto-verifies school_email when it matches the teacher\'s own ver
     $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
     expect($pivot->school_email)->toBe($user->email);
     expect($pivot->verified_at)->not->toBeNull();
+    expect($pivot->approved_school_email)->toBe($user->email);
+});
+
+test('saveEdit leaves a confirmed account email on a domain new to the school awaiting Founder approval', function () {
+    Mail::fake();
+
+    $user = makeOnboardedTeacherUser();
+    $school = School::factory()->create();
+
+    $user->teacher->schools()->attach($school, ['role' => 'primary', 'school_email' => null]);
+
+    Livewire::actingAs($user)
+        ->test(Index::class)
+        ->call('edit', $school->id)
+        ->set('edit_school_email', $user->email)
+        ->call('saveEdit')
+        ->assertHasNoErrors()
+        ->assertDispatched('toast-show', slots: [
+            'text' => "{$school->name} updated successfully. Your school email is confirmed. TheDirectorsRoom.com will approve the link, usually within a day.",
+        ])
+        ->assertSee('Awaiting approval');
+
+    Mail::assertNotSent(SchoolEmailVerificationMail::class);
+    Mail::assertSent(FounderAlertMail::class, 1);
+
+    $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
+    expect($pivot->verified_at)->toBeNull()
+        ->and($pivot->school_email_confirmed_at)->not->toBeNull()
+        ->and($pivot->isPending())->toBeTrue();
 });
 
 test('saveEdit does not auto-verify when it matches the account email but that email is unverified', function () {
@@ -905,9 +960,11 @@ test('saveEdit does not auto-verify when it matches the account email but that e
     expect($pivot->verified_at)->toBeNull();
 });
 
-test('visiting a valid signed verification link marks the pivot verified', function () {
+test('visiting a valid signed verification link marks the pivot verified when its domain is approved at the school', function () {
+    Mail::fake();
     $user = makeOnboardedTeacherUser();
     $school = School::factory()->create();
+    seedApprovedSchoolDomain($school, 'x@theschool.edu');
 
     $user->teacher->schools()->attach($school, ['school_email' => 'teacher@theschool.edu']);
     $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
@@ -918,16 +975,56 @@ test('visiting a valid signed verification link marks the pivot verified', funct
         ['schoolTeacher' => $pivot->id, 'email' => 'teacher@theschool.edu'],
     );
 
-    get($url)->assertOk();
+    get($url)->assertOk()->assertSee('School email verified');
 
     expect($pivot->refresh()->verified_at)->not->toBeNull();
+    Mail::assertNotSent(FounderAlertMail::class);
 });
 
-test('visiting the verification link reactivates a link deactivated by the annual reset', function () {
+test('visiting the verification link for a domain new to the school confirms it but waits for the Founder', function () {
+    Mail::fake();
+    $user = makeOnboardedTeacherUser();
+    $school = School::factory()->create();
+    // A colleague on a different domain proves nothing for this one.
+    seedApprovedSchoolDomain($school, 'x@realdistrict.k12.nj.us');
+
+    $user->teacher->schools()->attach($school, ['school_email' => 'teacher@mydomain.org', 'is_active' => true]);
+    $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
+
+    $url = URL::temporarySignedRoute(
+        'school-email.verify',
+        now()->addDays(3),
+        ['schoolTeacher' => $pivot->id, 'email' => 'teacher@mydomain.org'],
+    );
+
+    get($url)->assertOk()->assertSee('School email confirmed')->assertSee('review and');
+
+    $pivot->refresh();
+    expect($pivot->verified_at)->toBeNull()
+        ->and($pivot->school_email_confirmed_at)->not->toBeNull()
+        ->and($pivot->isAwaitingApproval())->toBeTrue();
+    Mail::assertSent(FounderAlertMail::class, fn (FounderAlertMail $mail): bool => $mail->hasTo(config('billing.founder_email')));
+
+    // A second click doesn't alert again.
+    get($url)->assertOk();
+    Mail::assertSent(FounderAlertMail::class, 1);
+});
+
+test('a personal-provider domain never vouches for another teacher at the school', function () {
+    $school = School::factory()->create();
+    seedApprovedSchoolDomain($school, 'x@gmail.com');
+    $teacher = Teacher::factory()->create();
+
+    expect(SchoolTeacher::trustsSchoolEmail($school->id, $teacher->id, 'someone@gmail.com', null, $teacher->user))->toBeFalse();
+});
+
+test('visiting the verification link reactivates a link deactivated by the annual reset, without Founder approval', function () {
+    Mail::fake();
     $user = makeOnboardedTeacherUser();
     $school = School::factory()->create();
 
-    $user->teacher->schools()->attach($school, ['school_email' => 'teacher@theschool.edu', 'is_active' => false]);
+    // Approved before the reset: the same address re-verifies on its own.
+    $user->teacher->schools()->attach($school, ['school_email' => 'teacher@theschool.edu', 'is_active' => false, 'approved_school_email' => 'teacher@theschool.edu']);
     $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
 
     $url = URL::temporarySignedRoute(
@@ -938,10 +1035,13 @@ test('visiting the verification link reactivates a link deactivated by the annua
 
     get($url)->assertOk();
 
-    expect($pivot->refresh()->is_active)->toBeTrue();
+    expect($pivot->refresh()->is_active)->toBeTrue()
+        ->and($pivot->verified_at)->not->toBeNull();
+    Mail::assertNotSent(FounderAlertMail::class);
 });
 
-test('visiting the verification link transfers current students from the identified replaced teacher', function () {
+test('visiting the verification link emails the identified replaced teacher and moves nobody yet', function () {
+    Mail::fake();
     $user = makeOnboardedTeacherUser();
     $school = School::factory()->create();
     $replacedUser = User::factory()->create(['first_name' => 'Pat', 'last_name' => 'Former']);
@@ -952,6 +1052,8 @@ test('visiting the verification link transfers current students from the identif
         'teacher_id' => $replacedTeacher->id,
         'role' => 'primary',
         'is_active' => true,
+        'school_email' => 'pat@theschool.edu',
+        'verified_at' => now(),
     ]);
 
     $user->teacher->schools()->attach($school, [
@@ -981,10 +1083,13 @@ test('visiting the verification link transfers current students from the identif
 
     get($url)
         ->assertOk()
-        ->assertSee('1 student has been transferred to you.');
+        ->assertSee("We've let the teacher you replaced know", false)
+        ->assertSee(now()->addDays(ReplacementTransferNotice::WAITING_DAYS)->format('F j, Y'));
+
+    Mail::assertSent(ReplacedTeacherNoticeMail::class, fn (ReplacedTeacherNoticeMail $mail): bool => $mail->hasTo($replacedUser->email));
 
     $row = StudentTeacher::where('student_id', $currentStudent->id)->where('school_id', $school->id)->first();
-    expect($row->teacher_id)->toBe($user->teacher->id);
+    expect($row->teacher_id)->toBe($replacedTeacher->id);
 });
 
 test('a verification link for a stale email no longer matches and is rejected', function () {
