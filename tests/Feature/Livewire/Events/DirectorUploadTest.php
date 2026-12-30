@@ -32,11 +32,18 @@ uses(RefreshDatabase::class);
  *
  * @return array{0: Version, 1: County, 2: User}
  */
-function duSetup(): array
+/**
+ * $approvedEvent: a Founder-approved Event (a real association), whose
+ * uploads verify school links; an unapproved one is any teacher's own.
+ */
+function duSetup(bool $approvedEvent = true): array
 {
     $nj = Geostate::where('abbr', 'NJ')->firstOrFail();
     $county = County::factory()->create(['geostate_id' => $nj->id, 'name' => 'Duplicateless']);
-    $event = Event::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+    $event = Event::factory()->create([
+        'organization_id' => Organization::factory()->create()->id,
+        'impersonation_approved_at' => $approvedEvent ? now() : null,
+    ]);
     $version = Version::factory()->create(['event_id' => $event->id]);
     VersionCounty::create(['version_id' => $version->id, 'county_id' => $county->id]);
 
@@ -403,4 +410,44 @@ test('an Event Manager can download the template', function () {
         ->get(route('events.versions.invitations.director-template', $version));
 
     $response->assertOk()->assertDownload('director-upload-template.csv');
+});
+
+test('an upload into an Event the Founder has not approved creates the school link unverified', function () {
+    [$version, $county, $eventManager] = duSetup(approvedEvent: false);
+    $school = duSchool($county);
+
+    duPreview($version, $eventManager, [duRow(['school_email' => 'qz@zorblax.k12.nj.us'])])
+        ->call('confirmUpload')
+        ->assertSet('result.invited', 1);
+
+    $teacher = User::where('email', 'qzarnecki@zarnecki-test.org')->firstOrFail()->teacher;
+    $link = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $teacher->id)->firstOrFail();
+    expect($link->verified_at)->toBeNull()
+        ->and($link->isPending())->toBeTrue();
+});
+
+test('an upload into an unapproved Event does not verify an existing teacher\'s unverified link either', function () {
+    [$version, $county, $eventManager] = duSetup(approvedEvent: false);
+    $school = duSchool($county);
+    $user = User::factory()->create(['email' => 'qzarnecki@zarnecki-test.org']);
+    $teacher = Teacher::factory()->create(['user_id' => $user->id]);
+    $teacher->schools()->attach($school->id, ['is_active' => false]);
+
+    duPreview($version, $eventManager, [duRow()])->call('confirmUpload')->assertSet('result.invited', 1);
+
+    expect(SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $teacher->id)->firstOrFail()->verified_at)->toBeNull();
+});
+
+test('an upload into an unapproved Event still verifies an address on a domain already approved at the school', function () {
+    [$version, $county, $eventManager] = duSetup(approvedEvent: false);
+    $school = duSchool($county);
+    SchoolTeacher::create([
+        'school_id' => $school->id, 'teacher_id' => Teacher::factory()->create()->id, 'role' => 'primary',
+        'is_active' => true, 'school_email' => 'colleague@zorblax.k12.nj.us', 'verified_at' => now(),
+    ]);
+
+    duPreview($version, $eventManager, [duRow(['school_email' => 'qz@zorblax.k12.nj.us'])])->call('confirmUpload');
+
+    $teacher = User::where('email', 'qzarnecki@zarnecki-test.org')->firstOrFail()->teacher;
+    expect(SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $teacher->id)->firstOrFail()->verified_at)->not->toBeNull();
 });

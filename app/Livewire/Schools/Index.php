@@ -18,6 +18,7 @@ use App\Rules\NotCommercialEmailDomain;
 use App\Services\CoTeacherAccessService;
 use App\Support\CommercialEmailDomains;
 use App\Support\ReplacedTeacherStudentTransfer;
+use App\Support\ReplacementTransferNotice;
 use App\Support\SchoolMatcher;
 use Flux\Flux;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -350,7 +351,7 @@ class Index extends Component
                 ...$this->replacementFields($school->id),
                 'is_active' => true,
                 'school_email' => $newSchoolEmail,
-                ...$this->schoolEmailVerificationFields($previousSchoolEmail, $newSchoolEmail, $teacher),
+                ...$this->schoolEmailVerificationFields($school->id, $previousSchoolEmail, $newSchoolEmail, $teacher, $existingPivot?->approved_school_email),
             ]
         );
 
@@ -386,7 +387,7 @@ class Index extends Component
             'role' => $this->edit_role,
             ...$this->replacementFields($school->id),
             'school_email' => $newSchoolEmail,
-            ...$this->schoolEmailVerificationFields($previousSchoolEmail, $newSchoolEmail, $teacher),
+            ...$this->schoolEmailVerificationFields($school->id, $previousSchoolEmail, $newSchoolEmail, $teacher, $pivot->approved_school_email),
         ]);
 
         $school->update([
@@ -441,7 +442,7 @@ class Index extends Component
             'role' => $this->edit_role,
             'is_active' => true,
             'school_email' => $newSchoolEmail,
-            ...$this->schoolEmailVerificationFields(null, $newSchoolEmail, $teacher),
+            ...$this->schoolEmailVerificationFields($school->id, null, $newSchoolEmail, $teacher, null),
         ]);
 
         if ($newSchoolEmail !== null) {
@@ -451,7 +452,9 @@ class Index extends Component
         $this->isAdding = false;
         $this->modal('edit-school')->close();
 
-        Flux::toast(text: "{$school->name} added successfully.", variant: 'success');
+        $addedPivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $teacher->id)->first();
+
+        Flux::toast(text: "{$school->name} added successfully.".($addedPivot !== null ? $this->replacementToastSuffix($addedPivot) : ''), variant: 'success');
     }
 
     /**
@@ -483,22 +486,31 @@ class Index extends Component
     }
 
     /**
-     * Reports what happened to the replaced teacher's students on this save:
-     * moved now (SchoolTeacherObserver ran the transfer because the link is
-     * already verified), or still waiting on school email verification.
+     * What happens next after this save: an address waiting for Founder
+     * approval, a replaced teacher who has been emailed (and when their
+     * students move), or a replacement still waiting on verification.
      */
     private function replacementToastSuffix(SchoolTeacher $pivot): string
     {
-        $count = $pivot->replacementTransferCount;
+        // Re-read: the observer stamps confirmation/notice columns with
+        // saveQuietly(), and a pivot from a BelongsToMany carries only
+        // its withPivot() columns (not even id).
+        $pivot = SchoolTeacher::where('school_id', $pivot->school_id)->where('teacher_id', $pivot->teacher_id)->first() ?? $pivot;
 
-        if ($count > 0) {
-            return " {$count} current ".str('student')->plural($count).' '.($count === 1 ? 'was' : 'were').' transferred to you.';
+        if ($pivot->isAwaitingApproval()) {
+            return ' Your school email is confirmed. TheDirectorsRoom.com will approve the link, usually within a day.';
+        }
+
+        if (ReplacementTransferNotice::isWaiting($pivot)) {
+            $date = ReplacementTransferNotice::transferDate($pivot)?->format('F j, Y');
+
+            return " We've let the teacher you replaced know. Their current students will move to you on {$date} unless they tell us they still teach there.";
         }
 
         $namesReplacement = $pivot->replaced_teacher_id !== null || filled($pivot->replacing_teacher_name);
 
         if ($namesReplacement && $pivot->verified_at === null) {
-            return ' Current students will be transferred to you once your school email is verified.';
+            return ' Once your school email is verified, we\'ll let the teacher you replaced know before their students move to you.';
         }
 
         return '';
@@ -560,27 +572,32 @@ class Index extends Component
 
     /**
      * When school_email changes, its verification status doesn't carry over to the
-     * new address: it's auto-verified without sending mail when it matches the
-     * teacher's own already-verified account email, otherwise it's reset to pending
-     * and a verification link is sent (see sendVerificationEmailIfNeeded()). When
-     * school_email is unchanged, verified_at is left out entirely so it's untouched.
+     * new address. When it matches the teacher's own already-verified account email
+     * it counts as confirmed without sending mail; otherwise it's reset and a link
+     * is sent (see sendVerificationEmailIfNeeded()). Either way, a confirmed address
+     * is only verified (the access gate) when it's trusted for this school
+     * (SchoolTeacher::trustsSchoolEmail()) — else it waits for the Founder. When
+     * school_email is unchanged, nothing here is touched.
      *
-     * @return array{verified_at?: Carbon|null}
+     * @return array{verified_at?: Carbon|null, school_email_confirmed_at?: Carbon|null}
      */
-    private function schoolEmailVerificationFields(?string $previousSchoolEmail, ?string $newSchoolEmail, Teacher $teacher): array
+    private function schoolEmailVerificationFields(int $schoolId, ?string $previousSchoolEmail, ?string $newSchoolEmail, Teacher $teacher, ?string $approvedEmail): array
     {
         if ($newSchoolEmail === $previousSchoolEmail) {
             return [];
         }
 
-        if ($newSchoolEmail !== null
+        $confirmedByAccountEmail = $newSchoolEmail !== null
             && mb_strtolower(trim($newSchoolEmail)) === mb_strtolower(trim($teacher->user->email))
-            && $teacher->user->hasVerifiedEmail()
-        ) {
-            return ['verified_at' => now()];
+            && $teacher->user->hasVerifiedEmail();
+
+        if (! $confirmedByAccountEmail) {
+            return ['verified_at' => null, 'school_email_confirmed_at' => null];
         }
 
-        return ['verified_at' => null];
+        $trusted = SchoolTeacher::trustsSchoolEmail($schoolId, $teacher->id, $newSchoolEmail, $approvedEmail, $teacher->user);
+
+        return ['school_email_confirmed_at' => now(), 'verified_at' => $trusted ? now() : null];
     }
 
     private function sendVerificationEmailIfNeeded(int $schoolId, Teacher $teacher): void
@@ -591,7 +608,9 @@ class Index extends Component
         // this method self-contained regardless of caller.
         $pivot = SchoolTeacher::where('school_id', $schoolId)->where('teacher_id', $teacher->id)->first();
 
-        if ($pivot === null || $pivot->verified_at !== null || $pivot->school_email === null) {
+        // Already confirmed (e.g. it's their account email) and waiting on the
+        // Founder: another link would prove nothing new.
+        if ($pivot === null || $pivot->verified_at !== null || $pivot->school_email === null || $pivot->school_email_confirmed_at !== null) {
             return;
         }
 

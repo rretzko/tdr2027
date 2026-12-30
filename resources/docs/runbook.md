@@ -377,6 +377,7 @@ staging never sends invoices or digests). Defined in `routes/console.php`.
 |---|---|---|
 | `payments:expire-abandoned` | Hourly | Marks checkouts still pending after 8 hours as expired |
 | `versions:notify-expiring-teacher-access` | Daily | Emails EMs when a Version's teacher window is about to open but the Version isn't Active |
+| `teachers:complete-replacement-transfers` | Hourly | Moves a replaced teacher's students 5 days after they were emailed, unless they objected (objections wait on Founder → Teacher Verification) |
 | `invoices:send-due` | Every 15 minutes | Sends platform invoices 24 hours after Close Audition |
 | `versions:send-monday-morning-scorecard` | Mondays 7:30 a.m. Eastern | Scorecard digest to EMs of Active Versions |
 | `versions:send-director-weekly-update` | Wednesdays 8:00 a.m. Eastern | Registration progress digest to Obligated/Participating directors |
@@ -681,6 +682,7 @@ first wherever the command has one.
 | `invoices:send-due` | Send invoices that are due (scheduled; safe to run by hand) |
 | `payments:expire-abandoned` | Expire old pending checkouts (scheduled) |
 | `versions:notify-expiring-teacher-access` | Teacher-window warning emails (scheduled) |
+| `teachers:complete-replacement-transfers` | Replaced-teacher student moves after the 5-day notice (scheduled; safe to run by hand) |
 | `versions:send-monday-morning-scorecard` | Monday digest (scheduled) |
 | `versions:send-director-weekly-update` | Wednesday digest (scheduled) |
 | `users:backfill-email-unverifiable --force` | Re-flag users after adding a blocked email domain |

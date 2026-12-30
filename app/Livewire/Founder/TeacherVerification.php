@@ -7,6 +7,8 @@ namespace App\Livewire\Founder;
 use App\Mail\SchoolEmailVerificationMail;
 use App\Models\Pivots\SchoolTeacher;
 use App\Models\User;
+use App\Support\ReplacedTeacherStudentTransfer;
+use App\Support\ReplacementTransferNotice;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -56,25 +58,79 @@ class TeacherVerification extends Component
 
         return $query->get()->sortBy(function (SchoolTeacher $p): string {
             $rank = match (true) {
-                filled($p->school_email) && blank($p->verified_at) => '0',
-                ! $p->teacher->user->hasVerifiedEmail() => '1',
-                blank($p->school_email) => '2',
-                default => '3',
+                $p->isAwaitingApproval() => '0',
+                filled($p->school_email) && blank($p->verified_at) => '1',
+                ! $p->teacher->user->hasVerifiedEmail() => '2',
+                blank($p->school_email) => '3',
+                default => '4',
             };
 
             return $rank.'|'.($p->teacher->user->last_name ?? '').'|'.($p->teacher->user->first_name ?? '');
         })->values();
     }
 
+    /**
+     * Also how a link awaiting approval is approved. SchoolTeacherObserver
+     * records the address as approved (so its domain vouches for the next
+     * teacher at this school) and starts any replaced-teacher notice.
+     */
     public function verifyTeacher(int $id): void
     {
         $pivot = SchoolTeacher::with(['teacher.user', 'school'])->findOrFail($id);
 
-        // SchoolTeacherObserver runs ReplacedTeacherStudentTransfer on this save.
+        $wasAwaiting = $pivot->isAwaitingApproval();
         $pivot->update(['verified_at' => now()]);
 
         $name = $pivot->teacher->user->first_name.' '.$pivot->teacher->user->last_name;
-        Flux::toast(text: "{$name} manually verified at {$pivot->school->name}.", variant: 'success');
+        Flux::toast(text: $wasAwaiting ? "{$name} approved at {$pivot->school->name}." : "{$name} manually verified at {$pivot->school->name}.", variant: 'success');
+    }
+
+    /**
+     * Replacements the replaced teacher objected to, not yet moved.
+     *
+     * @return Collection<int, SchoolTeacher>
+     */
+    public function heldTransfers(): Collection
+    {
+        return ReplacementTransferNotice::heldQuery()
+            ->with(['teacher.user', 'school', 'replacedTeacher.user'])
+            ->orderBy('replacement_objected_at')
+            ->get();
+    }
+
+    public function completeHeldTransfer(int $id): void
+    {
+        $pivot = SchoolTeacher::with(['teacher.user', 'school'])->findOrFail($id);
+
+        if (! ReplacementTransferNotice::isHeld($pivot) || ! $pivot->is_active || $pivot->verified_at === null) {
+            Flux::toast(text: 'That transfer is no longer waiting on you.', variant: 'warning');
+
+            return;
+        }
+
+        $count = ReplacedTeacherStudentTransfer::transfer($pivot);
+
+        $name = $pivot->teacher->user->first_name.' '.$pivot->teacher->user->last_name;
+        Flux::toast(text: "{$count} ".str('student')->plural($count)." moved to {$name} at {$pivot->school->name}.", variant: 'success');
+    }
+
+    /**
+     * The replaced teacher still teaches there: drop the replacement so
+     * nothing moves. The new teacher keeps their own link to the school.
+     */
+    public function cancelReplacement(int $id): void
+    {
+        $pivot = SchoolTeacher::with(['teacher.user', 'school'])->findOrFail($id);
+
+        $pivot->update([
+            'replaced_teacher_id' => null,
+            'replacing_teacher_name' => null,
+            'replacement_notified_at' => null,
+            'replacement_objected_at' => null,
+        ]);
+
+        $name = $pivot->teacher->user->first_name.' '.$pivot->teacher->user->last_name;
+        Flux::toast(text: "Replacement cancelled. {$name} stays linked to {$pivot->school->name}; no students move.", variant: 'success');
     }
 
     public function revokeTeacherVerification(int $id): void
@@ -85,7 +141,9 @@ class TeacherVerification extends Component
             return;
         }
 
-        $pivot->update(['verified_at' => null]);
+        // Revoking is distrust: the address no longer vouches for re-verifying
+        // itself or for other teachers on its domain.
+        $pivot->update(['verified_at' => null, 'school_email_confirmed_at' => null, 'approved_school_email' => null]);
 
         $name = $pivot->teacher->user->first_name.' '.$pivot->teacher->user->last_name;
         Flux::toast(text: "{$name}'s school email verification at {$pivot->school->name} revoked.", variant: 'success');
@@ -195,6 +253,7 @@ class TeacherVerification extends Component
     {
         return view('livewire.founder.teacher-verification', [
             'pivots' => $this->pivots(),
+            'heldTransfers' => $this->heldTransfers(),
         ]);
     }
 }

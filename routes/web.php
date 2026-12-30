@@ -11,6 +11,7 @@ use App\Http\Controllers\Founder\PlatformInvoicePdfController as FounderPlatform
 use App\Http\Controllers\ParticipationFeesExportController;
 use App\Http\Controllers\PaymentRegisterCsvController;
 use App\Http\Controllers\PaymentRegisterPdfController;
+use App\Http\Controllers\ReplacementObjectionController;
 use App\Http\Controllers\Reports\AdjudicationBackupExportController;
 use App\Http\Controllers\Reports\CandidateCountsExportController;
 use App\Http\Controllers\Reports\ObligatedTeachersPdfController;
@@ -175,6 +176,16 @@ Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'
 Route::get('/school-email/verify/{schoolTeacher}', [SchoolEmailVerificationController::class, 'verify'])
     ->middleware('signed')
     ->name('school-email.verify');
+
+// Signed, unauthenticated: "I still teach here" link emailed to a teacher
+// another teacher says they replaced. GET asks, POST records the objection
+// (mail scanners prefetch links — see ReplacementObjectionController).
+Route::get('/school-replacement/{schoolTeacher}/{teacher}/object', [ReplacementObjectionController::class, 'show'])
+    ->middleware('signed')
+    ->name('school-replacement.objection');
+Route::post('/school-replacement/{schoolTeacher}/{teacher}/object', [ReplacementObjectionController::class, 'store'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('school-replacement.objection.store');
 
 // Signed, unauthenticated: approve/deny links emailed to a student's existing
 // teacher(s) when a different school/studio tries to claim that student.
