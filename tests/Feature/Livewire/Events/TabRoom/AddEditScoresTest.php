@@ -27,6 +27,7 @@ use App\Services\RegistrationHistoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
@@ -582,3 +583,75 @@ test('a recording replacement appears in the candidate\'s Registration History',
 
     expect($descriptions)->toContain('Recording replaced by Event staff: Scales (new-scales.mp3)');
 });
+
+test('a ?selectedCandidateId= from another Version loads nothing and shows none of that student', function () {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version] = makeTabRoomScenario();
+    $otherName = $other['candidate']->student->user->name;
+
+    Livewire::actingAs($manager)
+        ->withQueryParams(['selectedCandidateId' => $other['candidate']->id])
+        ->test(AddEditScores::class, ['version' => $version])
+        ->assertSet('selectedCandidateId', null)
+        ->assertSet('selectedRoomId', null)
+        ->assertDontSee($otherName);
+});
+
+test('selectCandidate refuses another Version\'s candidate', function () {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version] = makeTabRoomScenario();
+
+    Livewire::actingAs($manager)
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('selectCandidate', $other['candidate']->id)
+        ->assertSet('selectedCandidateId', null)
+        ->assertDontSee($other['candidate']->student->user->name);
+});
+
+test('save refuses when the URL candidate id is swapped to another Version\'s candidate, and writes no score', function () {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version, 'factor' => $factor, 'candidate' => $candidate] = makeTabRoomScenario();
+
+    Livewire::actingAs($manager)
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('selectCandidate', $candidate->id)
+        ->set('selectedCandidateId', $other['candidate']->id)
+        ->set("scores.{$factor->id}", 4)
+        ->call('save')
+        ->assertStatus(404);
+
+    expect(Score::where('candidate_id', $other['candidate']->id)->exists())->toBeFalse()
+        ->and(Score::count())->toBe(0);
+});
+
+test('selectRoom refuses another Version\'s Room', function () {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeTabRoomScenario();
+
+    Livewire::actingAs($manager)
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('selectCandidate', $candidate->id)
+        ->call('selectRoom', $other['room']->id)
+        ->assertStatus(404);
+});
+
+test('selectJudge refuses a judge from another Version\'s Room', function () {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeTabRoomScenario();
+
+    Livewire::actingAs($manager)
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('selectCandidate', $candidate->id)
+        ->call('selectJudge', $other['roomJudge']->id)
+        ->assertStatus(404);
+});
+
+test('the selected Room and judge cannot be set from the browser', function (string $property) {
+    $other = makeTabRoomScenario();
+    ['manager' => $manager, 'version' => $version, 'candidate' => $candidate] = makeTabRoomScenario();
+
+    Livewire::actingAs($manager)
+        ->test(AddEditScores::class, ['version' => $version])
+        ->call('selectCandidate', $candidate->id)
+        ->set($property, $property === 'selectedRoomId' ? $other['room']->id : $other['roomJudge']->id);
+})->with(['selectedRoomId', 'selectedJudgeId'])->throws(CannotUpdateLockedPropertyException::class);

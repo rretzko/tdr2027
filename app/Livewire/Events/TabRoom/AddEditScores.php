@@ -15,19 +15,20 @@ use App\Models\RoomJudge;
 use App\Models\ScoreCategory;
 use App\Models\User;
 use App\Models\Version;
-use App\Models\VersionRoom;
 use App\Models\VoicePart;
 use App\Services\AdjudicationService;
 use App\Services\RecordingReplacementService;
 use App\Services\RecordingReviewService;
 use App\Services\VersionRoleAssignmentService;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -61,11 +62,19 @@ class AddEditScores extends Component
      */
     public array $matches = [];
 
+    /**
+     * Comes from the URL, so it's client-controlled: always resolved through
+     * currentCandidate(), which limits it to this Version.
+     */
     #[Url]
     public ?int $selectedCandidateId = null;
 
+    /** Set only by selectRoom()/loadCandidate(), never from the browser. */
+    #[Locked]
     public ?int $selectedRoomId = null;
 
+    /** Set only by selectRoom()/selectJudge(), never from the browser. */
+    #[Locked]
     public ?int $selectedJudgeId = null;
 
     public string $newVoicePartId = '';
@@ -150,9 +159,15 @@ class AddEditScores extends Component
 
     public function selectRoom(int $roomId, AdjudicationService $adjudication): void
     {
-        $this->selectedRoomId = $roomId;
+        // Only a Room this Version's selected Candidate is adjudicated in.
+        $candidate = $this->currentCandidate();
+        abort_if($candidate === null, 404);
 
-        $room = VersionRoom::findOrFail($roomId);
+        $room = $adjudication->roomsForCandidate($candidate)->firstWhere('id', $roomId);
+        abort_if($room === null, 404);
+
+        $this->selectedRoomId = $room->id;
+
         $defaultJudge = $adjudication->roomJudgesOrdered($room)->first();
         $this->selectedJudgeId = $defaultJudge?->id;
 
@@ -161,6 +176,13 @@ class AddEditScores extends Component
 
     public function selectJudge(int $judgeId, AdjudicationService $adjudication): void
     {
+        // Only a judge seated in the selected Room of this Version.
+        abort_unless(
+            $this->selectedRoomId !== null
+                && RoomJudge::where('version_id', $this->version->id)->where('room_id', $this->selectedRoomId)->whereKey($judgeId)->exists(),
+            404,
+        );
+
         $this->selectedJudgeId = $judgeId;
         $this->loadScores($adjudication);
     }
@@ -304,8 +326,10 @@ class AddEditScores extends Component
     {
         abort_if($this->version->isClosed(), 422);
 
-        $candidate = Candidate::findOrFail($this->selectedCandidateId);
-        $judge = RoomJudge::findOrFail($this->selectedJudgeId);
+        $candidate = $this->currentCandidate();
+        abort_if($candidate === null, 404);
+        $judge = $this->selectedJudgeFor($candidate, $adjudication);
+        abort_if($judge === null, 404);
 
         $factors = $adjudication->roomRubric($judge->room)
             ->flatMap(fn (ScoreCategory $category) => $category->scoreFactors);
@@ -327,13 +351,11 @@ class AddEditScores extends Component
 
     public function render(AdjudicationService $adjudication): View
     {
-        $candidate = $this->selectedCandidateId !== null
-            ? Candidate::with(['student.user', 'voicePart', 'school', 'teacher.user'])->find($this->selectedCandidateId)
-            : null;
+        $candidate = $this->currentCandidate();
 
         $rooms = $candidate !== null ? $adjudication->roomsForCandidate($candidate) : collect();
         $selectedRoom = $this->selectedRoomId !== null ? $rooms->firstWhere('id', $this->selectedRoomId) : null;
-        $selectedJudge = $this->selectedJudgeId !== null ? RoomJudge::find($this->selectedJudgeId) : null;
+        $selectedJudge = $candidate !== null ? $this->selectedJudgeFor($candidate, $adjudication) : null;
 
         $rubric = $selectedRoom !== null ? $adjudication->roomRubric($selectedRoom) : collect();
         $factorOptions = $rubric
@@ -392,10 +414,13 @@ class AddEditScores extends Component
 
     private function loadCandidate(int $candidateId, AdjudicationService $adjudication): void
     {
-        $candidate = Candidate::with(['student.user', 'voicePart', 'school', 'teacher.user'])->find($candidateId);
+        $candidate = $this->versionCandidates()->find($candidateId);
 
         if ($candidate === null) {
             $this->selectedCandidateId = null;
+            $this->selectedRoomId = null;
+            $this->selectedJudgeId = null;
+            $this->scores = [];
             $this->matches = [];
 
             return;
@@ -426,11 +451,50 @@ class AddEditScores extends Component
             return;
         }
 
-        $candidate = Candidate::findOrFail($this->selectedCandidateId);
-        $judge = RoomJudge::findOrFail($this->selectedJudgeId);
+        $candidate = $this->currentCandidate();
+        $judge = $candidate !== null ? $this->selectedJudgeFor($candidate, $adjudication) : null;
 
         $this->resetValidation();
-        $this->scores = $adjudication->existingScoresFor($judge, $candidate);
+        $this->scores = ($candidate !== null && $judge !== null) ? $adjudication->existingScoresFor($judge, $candidate) : [];
+    }
+
+    /**
+     * Candidates of this Version only — the page's single gate against
+     * reading or scoring another Version's (or Event's) candidates through
+     * a tampered ?selectedCandidateId= or selectCandidate() call.
+     *
+     * @return Builder<Candidate>
+     */
+    private function versionCandidates(): Builder
+    {
+        return Candidate::with(['student.user', 'voicePart', 'school', 'teacher.user'])
+            ->where('version_id', $this->version->id);
+    }
+
+    private function currentCandidate(): ?Candidate
+    {
+        return $this->selectedCandidateId !== null
+            ? $this->versionCandidates()->find($this->selectedCandidateId)
+            : null;
+    }
+
+    /**
+     * The selected judge, only if they sit in the selected Room, that Room
+     * is one $candidate is adjudicated in, and both belong to this Version.
+     */
+    private function selectedJudgeFor(Candidate $candidate, AdjudicationService $adjudication): ?RoomJudge
+    {
+        if ($this->selectedRoomId === null || $this->selectedJudgeId === null) {
+            return null;
+        }
+
+        if (! $adjudication->roomsForCandidate($candidate)->contains('id', $this->selectedRoomId)) {
+            return null;
+        }
+
+        return RoomJudge::where('version_id', $this->version->id)
+            ->where('room_id', $this->selectedRoomId)
+            ->find($this->selectedJudgeId);
     }
 
     /** Change Recordings is for Remote auditions only. */
