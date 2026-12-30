@@ -46,7 +46,7 @@ class Teacher extends Model
     {
         return $this->belongsToMany(School::class, 'school_teacher')
             ->using(SchoolTeacher::class)
-            ->withPivot(['role', 'replacing_teacher_name', 'replaced_teacher_id', 'is_active', 'school_email', 'verified_at', 'replacement_transferred_at'])
+            ->withPivot(['role', 'replacing_teacher_name', 'replaced_teacher_id', 'is_active', 'school_email', 'verified_at', 'school_email_confirmed_at', 'approved_school_email', 'replacement_transferred_at', 'replacement_notified_at', 'replacement_objected_at'])
             ->withTimestamps();
     }
 

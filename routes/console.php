@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\CompleteReplacementTransfers;
 use App\Console\Commands\ExpireAbandonedPaymentTransactions;
 use App\Console\Commands\NotifyExpiringTeacherAccessWindows;
 use App\Console\Commands\SendDirectorWeeklyUpdateEmails;
@@ -17,6 +18,11 @@ Artisan::command('inspire', function () {
 // ExpireAbandonedPaymentTransactions's own docblock for why this exists.
 Schedule::command(ExpireAbandonedPaymentTransactions::class)->hourly();
 Schedule::command(NotifyExpiringTeacherAccessWindows::class)->daily();
+
+// A replaced teacher's students move ReplacementTransferNotice::WAITING_DAYS
+// after they're emailed, unless they object. Hourly so a transfer lands
+// within the hour of its stated date.
+Schedule::command(CompleteReplacementTransfers::class)->hourly()->withoutOverlapping();
 
 // Platform invoices go out 24h after Close Audition. A pending row + this
 // poll replaces a delayed job, since SQS on Vapor caps delay at 15 minutes

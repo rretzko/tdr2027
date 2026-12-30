@@ -20,6 +20,40 @@
         <flux:checkbox wire:model.live="pendingOnly" label="Show pending only" />
     </div>
 
+    @if ($heldTransfers->isNotEmpty())
+        <div class="mb-6 space-y-3">
+            <flux:heading size="lg">Held transfers</flux:heading>
+            <flux:text class="text-zinc-500">The teacher being replaced says they still teach there. No students move until you decide.</flux:text>
+
+            @foreach ($heldTransfers as $held)
+                @php
+                    $newTeacher = $held->teacher->user;
+                    $replaced = \App\Support\ReplacedTeacherStudentTransfer::resolveReplacedTeacher($held);
+                @endphp
+                <div wire:key="held-{{ $held->id }}" class="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700 dark:bg-amber-950">
+                    <div class="min-w-0">
+                        <flux:text class="font-medium">{{ $held->school->name }}</flux:text>
+                        <flux:text size="sm" class="text-zinc-600 dark:text-zinc-300">
+                            {{ $newTeacher->first_name }} {{ $newTeacher->last_name }} ({{ $held->school_email ?? 'no school email' }})
+                            says they replaced {{ $replaced !== null ? $replaced->user->first_name.' '.$replaced->user->last_name : ($held->replacing_teacher_name ?? 'another teacher') }}.
+                        </flux:text>
+                        <flux:text size="sm" class="text-zinc-500">Objected {{ $held->replacement_objected_at?->format('M j, Y') }}</flux:text>
+                    </div>
+                    <div class="flex shrink-0 flex-wrap gap-2">
+                        <flux:button size="sm" variant="primary" icon="arrow-right" wire:click="completeHeldTransfer({{ $held->id }})"
+                            wire:confirm="Move {{ $replaced?->user->first_name ?? 'the replaced teacher' }}'s current students at {{ $held->school->name }} to {{ $newTeacher->first_name }} {{ $newTeacher->last_name }}?">
+                            Move students
+                        </flux:button>
+                        <flux:button size="sm" icon="x-mark" wire:click="cancelReplacement({{ $held->id }})"
+                            wire:confirm="Cancel this replacement? No students will move.">
+                            Cancel replacement
+                        </flux:button>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     {{-- Mobile: card list --}}
     <div class="flex flex-col gap-3 md:hidden">
         @forelse ($pivots as $pivot)
@@ -51,6 +85,8 @@
                     <div class="shrink-0">
                         @if ($isVerified)
                             <flux:badge color="green" size="sm">Verified</flux:badge>
+                        @elseif ($pivot->isAwaitingApproval())
+                            <flux:badge color="orange" size="sm">Awaiting approval</flux:badge>
                         @elseif ($isPending)
                             <flux:badge color="yellow" size="sm">Pending</flux:badge>
                         @else
@@ -80,7 +116,7 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <flux:text size="sm" class="text-zinc-500">School email:</flux:text>
                         <flux:button size="sm" icon="check" variant="primary" wire:click="verifyTeacher({{ $pivot->id }})">
-                            Verify
+                            {{ $pivot->isAwaitingApproval() ? 'Approve' : 'Verify' }}
                         </flux:button>
                         <flux:button size="sm" icon="envelope" wire:click="sendVerificationEmail({{ $pivot->id }})">
                             Send Email
@@ -156,6 +192,10 @@
                         <flux:table.cell>
                             @if ($isVerified)
                                 <flux:badge color="green">Verified</flux:badge>
+                            @elseif ($pivot->isAwaitingApproval())
+                                <flux:tooltip content="They confirmed this address, but its domain isn't approved for this school yet.">
+                                    <flux:badge color="orange">Awaiting approval</flux:badge>
+                                </flux:tooltip>
                             @elseif ($isPending)
                                 <flux:badge color="yellow">Pending</flux:badge>
                             @else
@@ -166,7 +206,7 @@
                             @if ($isPending)
                                 <div class="flex items-center gap-2">
                                     <flux:button size="sm" icon="check" variant="primary" wire:click="verifyTeacher({{ $pivot->id }})">
-                                        Verify
+                                        {{ $pivot->isAwaitingApproval() ? 'Approve' : 'Verify' }}
                                     </flux:button>
                                     <flux:button size="sm" icon="envelope" wire:click="sendVerificationEmail({{ $pivot->id }})">
                                         Send Email
