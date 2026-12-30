@@ -408,8 +408,8 @@ test('a partial refund leaves a group payment completed and is recorded against 
 
     $refund = new WebhookEvent('', PaymentTransactionStatus::Refunded, 3000, ['event_type' => 'PAYMENT.CAPTURE.REFUNDED'], 'REF1', 'CAP1');
     // Delivered twice: vendors retry.
-    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, $refund);
-    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, $refund);
+    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, $refund, $s->version->event_id);
+    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, $refund, $s->version->event_id);
 
     expect($transaction->refresh()->status)->toBe(PaymentTransactionStatus::Completed)
         ->and($transaction->reportedPartialRefunds())->toBe(['REF1' => 3000]);
@@ -458,7 +458,7 @@ test('a full refund still refunds the whole payment', function () {
     $s = new ParticipationScenario;
     $transaction = $s->pay($s->accepted(), FeeType::Participation, 3000);
 
-    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, new WebhookEvent((string) $transaction->vendor_transaction_id, PaymentTransactionStatus::Refunded, 3000, [], 'REF1'));
+    ProcessPaymentWebhookJob::dispatchSync(Vendor::Paypal, new WebhookEvent((string) $transaction->vendor_transaction_id, PaymentTransactionStatus::Refunded, 3000, [], 'REF1'), $s->version->event_id);
 
     expect($transaction->refresh()->status)->toBe(PaymentTransactionStatus::Refunded);
 });

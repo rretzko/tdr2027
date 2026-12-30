@@ -49,7 +49,7 @@ final class PendingCheckoutConfirmer
             return false;
         }
 
-        ProcessPaymentWebhookJob::dispatchSync(Vendor::Square, $event);
+        ProcessPaymentWebhookJob::dispatchSync(Vendor::Square, $event, $version->event_id);
 
         return $event->status === PaymentTransactionStatus::Completed;
     }
