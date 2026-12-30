@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\Version;
+use App\Support\LivewireOrigin;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -25,11 +27,14 @@ use Symfony\Component\HttpFoundation\Response;
  * RestrictEventManagerStudentImpersonation). verification.* and logout are
  * allowed for the same reason.
  *
- * Livewire's update/upload endpoints carry every component interaction
- * regardless of page, so they can't be scoped by route name; they're
- * allowed, and the page-level lock decides which components can be loaded
- * in the first place. payments.paypal.return is allowed so a payment made
- * on the teacher's behalf can complete.
+ * Livewire's update endpoint carries component interactions from any page,
+ * so it is judged by the page each component was rendered on
+ * (LivewireOrigin): the same rules as a page load. Allowing it outright let
+ * a tab opened before the impersonation began (the manager's own Students
+ * page, say) keep running as the impersonated teacher. Upload/preview
+ * endpoints are signed URLs issued by an update that passed this check.
+ * payments.paypal.return is allowed so a payment made on the teacher's
+ * behalf can complete.
  */
 class RestrictWebRegistrationImpersonation
 {
@@ -39,7 +44,7 @@ class RestrictWebRegistrationImpersonation
         'payments.paypal.return',
     ];
 
-    private const ALLOWED_ROUTE_SUFFIXES = ['livewire.update', 'livewire.upload-file', 'livewire.preview-file'];
+    private const ALLOWED_ROUTE_SUFFIXES = ['livewire.upload-file', 'livewire.preview-file'];
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -47,17 +52,29 @@ class RestrictWebRegistrationImpersonation
             return $next($request);
         }
 
-        $routeName = $request->route()?->getName();
+        $route = $request->route();
+        $routeName = $route instanceof Route ? $route->getName() : null;
 
-        if ($routeName === null || $this->isAllowed($request, $routeName)) {
-            return $next($request);
+        if (LivewireOrigin::isUpdateRequest($routeName)) {
+            $origins = LivewireOrigin::routes($request);
+            $allowed = $origins !== [] && collect($origins)->every(
+                fn (?Route $origin): bool => $origin !== null && $this->isAllowed($origin),
+            );
+        } else {
+            $allowed = ! $route instanceof Route || $routeName === null || $this->isAllowed($route);
         }
 
-        return response()->view('impersonation-blocked', [], 403);
+        return $allowed ? $next($request) : response()->view('impersonation-blocked', [], 403);
     }
 
-    private function isAllowed(Request $request, string $routeName): bool
+    private function isAllowed(Route $route): bool
     {
+        $routeName = $route->getName();
+
+        if ($routeName === null) {
+            return false;
+        }
+
         if (in_array($routeName, self::ALLOWED_ROUTES, true)) {
             return true;
         }
@@ -74,7 +91,7 @@ class RestrictWebRegistrationImpersonation
 
         // registrations.* routes without a {version} (the index pages, which
         // list every Version the teacher is in) are refused along with the rest.
-        $routeVersion = $request->route('version');
+        $routeVersion = $route->parameter('version');
 
         if ($routeVersion === null) {
             return false;
