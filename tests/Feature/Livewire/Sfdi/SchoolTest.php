@@ -256,3 +256,14 @@ test('dismissOrientation persists the dismissal for the acting user', function (
 
     expect($studentUser->fresh()->dismissed_sfdi_school_orientation_at)->not->toBeNull();
 });
+
+test('a Student Preview session leaves the student\'s own orientation tour in place', function () {
+    $studentUser = makeSfdiStudent();
+    session(['impersonation_scope' => 'event_manager_student_preview']);
+
+    Livewire::actingAs($studentUser)
+        ->test(School::class)
+        ->call('dismissOrientation');
+
+    expect($studentUser->fresh()->dismissed_sfdi_school_orientation_at)->toBeNull();
+});

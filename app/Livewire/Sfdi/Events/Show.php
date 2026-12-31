@@ -14,6 +14,7 @@ use App\Enums\PitchFileVisibility;
 use App\Enums\UploadType;
 use App\Enums\VoicePartRecordingDecision;
 use App\Exceptions\VoicePartChangeRefusedException;
+use App\Livewire\Sfdi\Concerns\RespectsEventManagerPreview;
 use App\Models\Candidate;
 use App\Models\CandidateUploadFile;
 use App\Models\PaymentTransaction;
@@ -85,6 +86,7 @@ use Livewire\WithFileUploads;
 class Show extends Component
 {
     use HasCandidateChecklist;
+    use RespectsEventManagerPreview;
     use WithFileUploads;
 
     private const CANDIDATE_REQUIREMENT_LABELS = [
@@ -324,6 +326,11 @@ class Show extends Component
      */
     public function dismissOrientation(): void
     {
+        // A preview leaves the student's own first-visit tour in place.
+        if ($this->isEventManagerPreviewSession()) {
+            return;
+        }
+
         Auth::user()->update(['dismissed_sfdi_candidate_orientation_at' => now()]);
     }
 
@@ -645,20 +652,6 @@ class Show extends Component
     private function confirmationRequired(): bool
     {
         return ! $this->writeActionsBlocked() && $this->candidate->needsVoicePartConfirmation();
-    }
-
-    /**
-     * True when this session is an Event Manager previewing a real
-     * student's pages (WebRegistration::previewAsStudent()) rather than the
-     * student's own session — blocks every consequential write action
-     * (signing, withdrawing, uploading, paying) while still allowing the
-     * completeness fields (home address, emergency contact, etc.) to be
-     * filled in via the separate Student Details/Emergency Contacts pages,
-     * which aren't gated by this method.
-     */
-    private function isEventManagerPreviewSession(): bool
-    {
-        return session('impersonation_scope') === 'event_manager_student_preview';
     }
 
     private function isLocked(): bool
