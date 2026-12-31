@@ -17,6 +17,7 @@ use App\Models\Version;
 use App\Models\VersionEnsembleParticipantExport;
 use App\Support\ClassOfCalculator;
 use App\Support\PhoneNormalizer;
+use App\Support\Reports\CsvCell;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -234,7 +235,8 @@ final class EnsembleParticipantsCsvService
 
         fputcsv($handle, self::HEADER, escape: '');
         foreach ($rows as $row) {
-            fputcsv($handle, array_map(fn (string $column): string => $row[$column] ?? '', self::HEADER), escape: '');
+            // CsvCell: participant names and contacts are typed by students and teachers.
+            fputcsv($handle, CsvCell::row(array_map(fn (string $column): string => $row[$column] ?? '', self::HEADER)), escape: '');
         }
 
         rewind($handle);
