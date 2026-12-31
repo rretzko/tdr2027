@@ -10,10 +10,12 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Responses\SfdiAwareLogoutResponse;
 use App\Models\User;
+use App\Support\LoginThrottle;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -54,6 +56,27 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
 
         Fortify::loginView(fn () => view('auth.login'));
+
+        // POST /login is still routed even though the app's own login pages
+        // are Livewire. It shares their per-account counter (LoginThrottle)
+        // so it can't be used as a second set of guesses.
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $email = (string) $request->input(Fortify::username());
+            $user = User::whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])->first();
+            $throttleKey = LoginThrottle::key($email, $user, $request->ip());
+
+            LoginThrottle::ensureNotLimited($throttleKey, Fortify::username());
+
+            if ($user === null || $user->password === null || ! Hash::check((string) $request->input('password'), $user->password)) {
+                LoginThrottle::hit($throttleKey);
+
+                return null;
+            }
+
+            LoginThrottle::clear($throttleKey);
+
+            return $user;
+        });
         Fortify::requestPasswordResetLinkView(fn () => view('auth.forgot-password'));
         Fortify::resetPasswordView(fn (Request $request) => view('auth.reset-password', [
             'token' => $request->route('token'),
