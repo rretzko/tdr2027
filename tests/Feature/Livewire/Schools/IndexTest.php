@@ -27,6 +27,7 @@ use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\post;
 
 uses(RefreshDatabase::class);
 
@@ -975,7 +976,7 @@ test('visiting a valid signed verification link marks the pivot verified when it
         ['schoolTeacher' => $pivot->id, 'email' => 'teacher@theschool.edu'],
     );
 
-    get($url)->assertOk()->assertSee('School email verified');
+    post($url)->assertOk()->assertSee('School email verified');
 
     expect($pivot->refresh()->verified_at)->not->toBeNull();
     Mail::assertNotSent(FounderAlertMail::class);
@@ -997,7 +998,7 @@ test('visiting the verification link for a domain new to the school confirms it 
         ['schoolTeacher' => $pivot->id, 'email' => 'teacher@mydomain.org'],
     );
 
-    get($url)->assertOk()->assertSee('School email confirmed')->assertSee('review and');
+    post($url)->assertOk()->assertSee('School email confirmed')->assertSee('review and');
 
     $pivot->refresh();
     expect($pivot->verified_at)->toBeNull()
@@ -1006,7 +1007,7 @@ test('visiting the verification link for a domain new to the school confirms it 
     Mail::assertSent(FounderAlertMail::class, fn (FounderAlertMail $mail): bool => $mail->hasTo(config('billing.founder_email')));
 
     // A second click doesn't alert again.
-    get($url)->assertOk();
+    post($url)->assertOk();
     Mail::assertSent(FounderAlertMail::class, 1);
 });
 
@@ -1033,7 +1034,7 @@ test('visiting the verification link reactivates a link deactivated by the annua
         ['schoolTeacher' => $pivot->id, 'email' => 'teacher@theschool.edu'],
     );
 
-    get($url)->assertOk();
+    post($url)->assertOk();
 
     expect($pivot->refresh()->is_active)->toBeTrue()
         ->and($pivot->verified_at)->not->toBeNull();
@@ -1081,7 +1082,7 @@ test('visiting the verification link emails the identified replaced teacher and 
         ['schoolTeacher' => $pivot->id, 'email' => 'teacher@theschool.edu'],
     );
 
-    get($url)
+    post($url)
         ->assertOk()
         ->assertSee("We've let the teacher you replaced know", false)
         ->assertSee(now()->addDays(ReplacementTransferNotice::WAITING_DAYS)->format('F j, Y'));
@@ -1300,4 +1301,22 @@ test('editing a school whose replacement was already processed does not re-run t
         ->assertDispatched('toast-show', slots: ['text' => "{$school->name} updated successfully."]);
 
     expect(StudentTeacher::where('student_id', $student->id)->value('teacher_id'))->toBe($former->id);
+});
+
+test('opening the school email link only asks: a mail scanner opening it confirms nothing', function () {
+    Mail::fake();
+    $user = makeOnboardedTeacherUser();
+    $school = School::factory()->create();
+    seedApprovedSchoolDomain($school, 'x@theschool.edu');
+
+    $user->teacher->schools()->attach($school, ['school_email' => 'teacher@theschool.edu']);
+    $pivot = SchoolTeacher::where('school_id', $school->id)->where('teacher_id', $user->teacher->id)->first();
+
+    $url = URL::temporarySignedRoute('school-email.verify', now()->addDays(3), ['schoolTeacher' => $pivot->id, 'email' => 'teacher@theschool.edu']);
+
+    get($url)->assertOk()->assertSee('Confirm your school email')->assertSee('Confirm school email');
+
+    $pivot->refresh();
+    expect($pivot->verified_at)->toBeNull()
+        ->and($pivot->school_email_confirmed_at)->toBeNull();
 });

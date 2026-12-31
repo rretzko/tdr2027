@@ -11,6 +11,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\Teacher;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -23,6 +24,36 @@ class StudentClaimController extends Controller
      * see the migration note on pending_class_of for why that's deferred
      * until now rather than created at request time.
      */
+    /**
+     * GET only asks (mail scanners open every link); POST acts. See
+     * resources/views/signed-link-confirm.blade.php.
+     */
+    public function confirmApprove(Request $request, Student $student, Teacher $teacher, School $school): View
+    {
+        $this->ensurePending($student, $teacher, $school);
+
+        return view('signed-link-confirm', [
+            'heading' => "Approve {$teacher->user->name}'s request?",
+            'message' => "{$teacher->user->name} will add {$student->user->name} as their student at {$school->name}.",
+            'buttonLabel' => 'Approve request',
+            'buttonVariant' => 'primary',
+            'action' => $request->fullUrl(),
+        ]);
+    }
+
+    public function confirmDeny(Request $request, Student $student, Teacher $teacher, School $school): View
+    {
+        $this->ensurePending($student, $teacher, $school);
+
+        return view('signed-link-confirm', [
+            'heading' => "Deny {$teacher->user->name}'s request?",
+            'message' => "{$student->user->name} will stay with you, and {$teacher->user->name}'s request to add them at {$school->name} will be removed.",
+            'buttonLabel' => 'Deny request',
+            'buttonVariant' => 'danger',
+            'action' => $request->fullUrl(),
+        ]);
+    }
+
     public function approve(Student $student, Teacher $teacher, School $school): View
     {
         $pendingRows = $this->pendingRows($student, $teacher, $school);
@@ -60,6 +91,13 @@ class StudentClaimController extends Controller
         $pendingRows->each(fn (StudentTeacher $row) => $row->delete());
 
         return view('student-claim.denied', ['student' => $student, 'school' => $school]);
+    }
+
+    private function ensurePending(Student $student, Teacher $teacher, School $school): void
+    {
+        if ($this->pendingRows($student, $teacher, $school)->isEmpty()) {
+            throw new NotFoundHttpException;
+        }
     }
 
     /**

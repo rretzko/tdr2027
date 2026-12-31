@@ -12,13 +12,32 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class SchoolEmailVerificationController extends Controller
 {
+    /**
+     * GET only asks — mail scanners open every link, and a colleague's scanner
+     * opening a mistyped address's link must not confirm it. POST confirms.
+     */
+    public function show(Request $request, SchoolTeacher $schoolTeacher): View
+    {
+        $this->ensureLinkMatchesAddress($request, $schoolTeacher);
+
+        if ($schoolTeacher->verified_at !== null || $schoolTeacher->school_email_confirmed_at !== null) {
+            return $this->resultView($schoolTeacher);
+        }
+
+        $schoolTeacher->loadMissing(['school', 'teacher.user']);
+
+        return view('signed-link-confirm', [
+            'heading' => 'Confirm your school email',
+            'message' => "Confirm that {$schoolTeacher->school_email} is your address at {$schoolTeacher->school->name}.",
+            'buttonLabel' => 'Confirm school email',
+            'buttonVariant' => 'primary',
+            'action' => $request->fullUrl(),
+        ]);
+    }
+
     public function verify(Request $request, SchoolTeacher $schoolTeacher): View
     {
-        // The signed URL is only valid for the address it was sent to — if school_email
-        // has since changed, this link no longer corresponds to a real verification.
-        if ($schoolTeacher->school_email === null || $schoolTeacher->school_email !== $request->query('email')) {
-            throw new NotFoundHttpException;
-        }
+        $this->ensureLinkMatchesAddress($request, $schoolTeacher);
 
         if ($schoolTeacher->verified_at === null) {
             // Clicking proves the teacher controls this address — not that it
@@ -32,6 +51,22 @@ class SchoolEmailVerificationController extends Controller
             ]);
         }
 
+        return $this->resultView($schoolTeacher);
+    }
+
+    /**
+     * The signed URL is only valid for the address it was sent to — if school_email
+     * has since changed, this link no longer corresponds to a real verification.
+     */
+    private function ensureLinkMatchesAddress(Request $request, SchoolTeacher $schoolTeacher): void
+    {
+        if ($schoolTeacher->school_email === null || $schoolTeacher->school_email !== $request->query('email')) {
+            throw new NotFoundHttpException;
+        }
+    }
+
+    private function resultView(SchoolTeacher $schoolTeacher): View
+    {
         $schoolTeacher->refresh();
 
         return view('school-email.verified', [

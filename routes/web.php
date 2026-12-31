@@ -172,10 +172,17 @@ Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'
     ->middleware('throttle:social-callback')
     ->name('social.callback');
 
-// Signed, unauthenticated: clicked from an email inbox that may not have an app session.
-Route::get('/school-email/verify/{schoolTeacher}', [SchoolEmailVerificationController::class, 'verify'])
+// Signed, unauthenticated links clicked from an email inbox that may not have
+// an app session. Each GET only shows a confirmation page; the POST to the
+// same signed URL acts — mail scanners open every link in an email
+// (resources/views/signed-link-confirm.blade.php). The GET names are the ones
+// emails are built with, so links already sent keep working.
+Route::get('/school-email/verify/{schoolTeacher}', [SchoolEmailVerificationController::class, 'show'])
     ->middleware('signed')
     ->name('school-email.verify');
+Route::post('/school-email/verify/{schoolTeacher}', [SchoolEmailVerificationController::class, 'verify'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('school-email.verify.store');
 
 // Signed, unauthenticated: "I still teach here" link emailed to a teacher
 // another teacher says they replaced. GET asks, POST records the objection
@@ -189,23 +196,35 @@ Route::post('/school-replacement/{schoolTeacher}/{teacher}/object', [Replacement
 
 // Signed, unauthenticated: approve/deny links emailed to a student's existing
 // teacher(s) when a different school/studio tries to claim that student.
-Route::get('/student-claim/{student}/{teacher}/{school}/approve', [StudentClaimController::class, 'approve'])
+Route::get('/student-claim/{student}/{teacher}/{school}/approve', [StudentClaimController::class, 'confirmApprove'])
     ->middleware('signed')
     ->name('student-claim.approve');
-Route::get('/student-claim/{student}/{teacher}/{school}/deny', [StudentClaimController::class, 'deny'])
+Route::post('/student-claim/{student}/{teacher}/{school}/approve', [StudentClaimController::class, 'approve'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('student-claim.approve.store');
+Route::get('/student-claim/{student}/{teacher}/{school}/deny', [StudentClaimController::class, 'confirmDeny'])
     ->middleware('signed')
     ->name('student-claim.deny');
+Route::post('/student-claim/{student}/{teacher}/{school}/deny', [StudentClaimController::class, 'deny'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('student-claim.deny.store');
 
 // Signed, unauthenticated: approve/deny links emailed to each Event Manager
 // when a teacher requests a Version invitation (§5.8). {user} is the specific
 // recipient the link was generated for, so decided_by can be attributed
 // without an active session.
-Route::get('/version-invitation-requests/{versionInvitationRequest}/{user}/approve', [VersionInvitationRequestController::class, 'approve'])
+Route::get('/version-invitation-requests/{versionInvitationRequest}/{user}/approve', [VersionInvitationRequestController::class, 'confirmApprove'])
     ->middleware('signed')
     ->name('version-invitation-requests.approve');
-Route::get('/version-invitation-requests/{versionInvitationRequest}/{user}/deny', [VersionInvitationRequestController::class, 'deny'])
+Route::post('/version-invitation-requests/{versionInvitationRequest}/{user}/approve', [VersionInvitationRequestController::class, 'approve'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('version-invitation-requests.approve.store');
+Route::get('/version-invitation-requests/{versionInvitationRequest}/{user}/deny', [VersionInvitationRequestController::class, 'confirmDeny'])
     ->middleware('signed')
     ->name('version-invitation-requests.deny');
+Route::post('/version-invitation-requests/{versionInvitationRequest}/{user}/deny', [VersionInvitationRequestController::class, 'deny'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('version-invitation-requests.deny.store');
 
 // Signed, unauthenticated: unsubscribe links in the scheduled digest emails.
 // GET confirms, POST unsubscribes (also the RFC 8058 one-click target, so

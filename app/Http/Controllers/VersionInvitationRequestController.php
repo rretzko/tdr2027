@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\VersionInvitationRequest;
 use App\Services\VersionInvitationRequestService;
 use App\Services\VersionRoleAssignmentService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
@@ -22,6 +23,20 @@ use Illuminate\View\View;
  */
 class VersionInvitationRequestController extends Controller
 {
+    /**
+     * GET only asks (mail scanners open every link); POST acts. See
+     * resources/views/signed-link-confirm.blade.php.
+     */
+    public function confirmApprove(Request $request, VersionInvitationRequest $versionInvitationRequest, User $user, VersionRoleAssignmentService $roles): View
+    {
+        return $this->confirmView($request, $versionInvitationRequest, $user, $roles, approve: true);
+    }
+
+    public function confirmDeny(Request $request, VersionInvitationRequest $versionInvitationRequest, User $user, VersionRoleAssignmentService $roles): View
+    {
+        return $this->confirmView($request, $versionInvitationRequest, $user, $roles, approve: false);
+    }
+
     public function approve(
         VersionInvitationRequest $versionInvitationRequest,
         User $user,
@@ -62,6 +77,28 @@ class VersionInvitationRequestController extends Controller
 
         return view('version-invitation-requests.denied', [
             'versionInvitationRequest' => $versionInvitationRequest,
+        ]);
+    }
+
+    private function confirmView(Request $request, VersionInvitationRequest $versionInvitationRequest, User $user, VersionRoleAssignmentService $roles, bool $approve): View
+    {
+        $this->authorizeDecidingUser($versionInvitationRequest, $user, $roles);
+
+        if ($this->alreadyDecided($versionInvitationRequest)) {
+            return $this->alreadyDecidedView($versionInvitationRequest);
+        }
+
+        $teacherName = $versionInvitationRequest->teacher->user->name;
+        $versionName = $versionInvitationRequest->version->name;
+
+        return view('signed-link-confirm', [
+            'heading' => $approve ? "Invite {$teacherName}?" : "Deny {$teacherName}'s request?",
+            'message' => $approve
+                ? "{$teacherName} will be invited to {$versionName}."
+                : "{$teacherName} won't be invited to {$versionName}.",
+            'buttonLabel' => $approve ? 'Approve request' : 'Deny request',
+            'buttonVariant' => $approve ? 'primary' : 'danger',
+            'action' => $request->fullUrl(),
         ]);
     }
 
