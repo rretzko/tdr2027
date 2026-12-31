@@ -7,10 +7,9 @@ namespace App\Livewire\Auth;
 use App\Enums\LoginMethod;
 use App\Models\LoginEvent;
 use App\Models\User;
-use Illuminate\Auth\Events\Lockout;
+use App\Support\LoginThrottle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -40,19 +39,20 @@ class SfdiLogin extends Component
             'password' => ['required', 'string'],
         ]);
 
-        $this->ensureIsNotRateLimited();
+        $user = User::whereRaw('LOWER(email) = ?', [Str::lower(trim($this->email))])->first();
+        $throttleKey = LoginThrottle::key($this->email, $user, request()->ip());
 
-        $user = User::where('email', $this->email)->first();
+        LoginThrottle::ensureNotLimited($throttleKey, 'email');
 
-        if (! $user || ! Hash::check($this->password, $user->password)) {
-            RateLimiter::hit($this->throttleKey(), 60);
+        if (! $user || ! $user->password || ! Hash::check($this->password, $user->password)) {
+            LoginThrottle::hit($throttleKey);
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
             ]);
         }
 
-        RateLimiter::clear($this->throttleKey());
+        LoginThrottle::clear($throttleKey);
 
         Auth::login($user, $this->remember);
         LoginEvent::record($user, LoginMethod::Email);
@@ -60,28 +60,5 @@ class SfdiLogin extends Component
         session()->regenerate();
 
         $this->redirectIntended(route('dashboard'), navigate: true);
-    }
-
-    protected function ensureIsNotRateLimited(): void
-    {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
-            return;
-        }
-
-        event(new Lockout(request()));
-
-        $seconds = RateLimiter::availableIn($this->throttleKey());
-
-        throw ValidationException::withMessages([
-            'email' => trans('auth.throttle', [
-                'seconds' => $seconds,
-                'minutes' => ceil($seconds / 60),
-            ]),
-        ]);
-    }
-
-    protected function throttleKey(): string
-    {
-        return Str::transliterate(Str::lower($this->email).'|'.request()->ip());
     }
 }
