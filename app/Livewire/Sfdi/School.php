@@ -6,6 +6,7 @@ namespace App\Livewire\Sfdi;
 
 use App\Enums\Subject;
 use App\Enums\TeacherRole;
+use App\Livewire\Sfdi\Concerns\RespectsEventManagerPreview;
 use App\Models\Geostate;
 use App\Models\Pivots\SchoolStudent;
 use App\Models\Pivots\StudentTeacher;
@@ -33,6 +34,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class School extends Component
 {
+    use RespectsEventManagerPreview;
+
     /** This app's supported grade range (project_overview.md: "students grades 4-12") — not derived from School::grades()/SchoolGrade rows, which may be unconfigured for a given school. */
     private const GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -183,6 +186,11 @@ class School extends Component
      */
     public function dismissOrientation(): void
     {
+        // A preview leaves the student's own first-visit tour in place.
+        if ($this->isEventManagerPreviewSession()) {
+            return;
+        }
+
         Auth::user()->update(['dismissed_sfdi_school_orientation_at' => now()]);
     }
 
@@ -227,15 +235,5 @@ class School extends Component
     private function student(): ?Student
     {
         return Auth::user()->student;
-    }
-
-    /**
-     * True when an Event Manager is previewing this student's pages
-     * (WebRegistration::previewAsStudent()) rather than the student
-     * themselves — blocks reassigning the real student's school/teacher.
-     */
-    private function isEventManagerPreviewSession(): bool
-    {
-        return session('impersonation_scope') === 'event_manager_student_preview';
     }
 }

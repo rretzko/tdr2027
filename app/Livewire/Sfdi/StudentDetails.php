@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Sfdi;
 
 use App\Enums\ShirtSize;
+use App\Livewire\Sfdi\Concerns\RespectsEventManagerPreview;
 use App\Models\Student;
 use App\Models\VoicePart;
 use Flux\Flux;
@@ -26,6 +27,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class StudentDetails extends Component
 {
+    use RespectsEventManagerPreview;
+
     public string $voice_part_id = '';
 
     public string $birthday = '';
@@ -68,6 +71,10 @@ class StudentDetails extends Component
     public function update(): void
     {
         $this->saved = false;
+
+        if ($this->refuseDuringPreview()) {
+            return;
+        }
 
         $shirtSizeValues = array_map(fn (ShirtSize $size) => $size->value, ShirtSize::cases());
 
@@ -123,6 +130,7 @@ class StudentDetails extends Component
             'voiceParts' => VoicePart::ordered()->get(),
             'shirtSizeOptions' => ShirtSize::cases(),
             'grade' => $this->student()?->grade,
+            'previewSession' => $this->isEventManagerPreviewSession(),
         ]);
     }
 

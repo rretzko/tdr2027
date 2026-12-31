@@ -9,6 +9,7 @@ use App\Models\Candidate;
 use App\Models\CandidateUploadFile;
 use App\Models\Version;
 use App\Models\VoicePart;
+use App\Support\Reports\CsvCell;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -198,7 +199,7 @@ class RepairCandidateVoicePartGrade extends Command
             return '';
         }
 
-        fputcsv($handle, $fields, escape: '');
+        fputcsv($handle, CsvCell::row($fields), escape: '');
         rewind($handle);
         $line = rtrim((string) stream_get_contents($handle), "\n");
         fclose($handle);

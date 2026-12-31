@@ -11,7 +11,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * event-version-orientation.md §5.10) — every report needing CSV
  * (Participation by County, Candidate Counts, Adjudication Backup's
  * placeholder) streams through this one helper rather than each
- * hand-rolling fputcsv.
+ * hand-rolling fputcsv. Every cell passes through CsvCell::safe(), so no
+ * export can carry a spreadsheet formula someone typed into their name.
  */
 final class CsvExport
 {
@@ -24,10 +25,10 @@ final class CsvExport
         return new StreamedResponse(function () use ($headers, $rows): void {
             $handle = fopen('php://output', 'w');
 
-            fputcsv($handle, $headers);
+            fputcsv($handle, CsvCell::row($headers));
 
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, CsvCell::row($row));
             }
 
             fclose($handle);
