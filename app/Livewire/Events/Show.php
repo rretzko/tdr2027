@@ -22,12 +22,14 @@ use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
 class Show extends Component
 {
+    #[Locked]
     public Event $event;
 
     #[Url(as: 'tab')]
@@ -40,7 +42,9 @@ class Show extends Component
 
     public string $new_senior_class_of = '';
 
-    // Ensemble creation/editing
+    // Ensemble creation/editing. Set only by openEditEnsemble(), never from
+    // the browser: saveEnsemble() writes to whatever ensemble this names.
+    #[Locked]
     public ?int $editingEnsembleId = null;
 
     public string $ens_name = '';
@@ -170,8 +174,8 @@ class Show extends Component
 
     public function openEditEnsemble(int $id): void
     {
-        $ensemble = Ensemble::findOrFail($id);
-        $this->editingEnsembleId = $id;
+        $ensemble = $this->eventEnsemble($id);
+        $this->editingEnsembleId = $ensemble->id;
         $this->ens_name = $ensemble->name;
         $this->ens_short_name = $ensemble->short_name ?? '';
         $this->ens_abbreviation = $ensemble->abbreviation ?? '';
@@ -201,7 +205,7 @@ class Show extends Component
             $this->ens_voice_parts[$ensemble->id] = [];
             Flux::toast("{$ensemble->name} has been created.");
         } else {
-            $ensemble = Ensemble::findOrFail($this->editingEnsembleId);
+            $ensemble = $this->eventEnsemble($this->editingEnsembleId);
             $ensemble->update($data);
             Flux::toast("{$ensemble->name} has been updated.");
         }
@@ -222,6 +226,8 @@ class Show extends Component
             "ens_grades.{$ensembleId}.*" => ['integer', 'min:1', 'max:12'],
         ]);
 
+        $ensembleId = $this->eventEnsemble($ensembleId)->id;
+
         EnsembleGrade::where('ensemble_id', $ensembleId)->delete();
 
         foreach ($this->ens_grades[$ensembleId] ?? [] as $grade) {
@@ -240,10 +246,21 @@ class Show extends Component
             "ens_voice_parts.{$ensembleId}.*" => ['integer', 'exists:voice_parts,id'],
         ]);
 
-        $ensemble = Ensemble::findOrFail($ensembleId);
+        $ensemble = $this->eventEnsemble($ensembleId);
         $ensemble->voiceParts()->sync($this->ens_voice_parts[$ensembleId] ?? []);
 
         Flux::toast('Voice parts saved.');
+    }
+
+    /**
+     * One of this Event's own ensembles. Every ensemble action takes an id
+     * from the browser; looking it up by bare id let a manager of any Event
+     * read, re-grade, re-voice or (via saveEnsemble(), which also writes
+     * event_id) take over another Event's ensemble.
+     */
+    private function eventEnsemble(int $id): Ensemble
+    {
+        return $this->event->ensembles()->findOrFail($id);
     }
 
     public function render(VersionRoleAssignmentService $service, VersionReadiness $readiness): View

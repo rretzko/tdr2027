@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 use App\Livewire\Events\Show;
 use App\Models\Ensemble;
+use App\Models\EnsembleGrade;
 use App\Models\Event;
 use App\Models\RoomJudge;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Models\Version;
 use App\Models\VersionInvitation;
+use App\Models\VoicePart;
 use App\Services\VersionRoleAssignmentService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -372,4 +376,73 @@ test('saveEnsemble succeeds for an Event Manager', function () {
         ->assertHasNoErrors();
 
     expect(Ensemble::where('event_id', $event->id)->where('name', 'Mixed Chorus')->exists())->toBeTrue();
+});
+
+/**
+ * An Event Manager of their own Event, plus another Event's ensemble.
+ *
+ * @return array{user: User, event: Event, foreign: Ensemble}
+ */
+function ensembleScopeScenario(): array
+{
+    $user = makeShowTestUser();
+    $event = Event::factory()->create();
+    grantVersionRole($user, Version::factory()->create(['event_id' => $event->id]), 'Event Manager');
+
+    $foreign = Ensemble::factory()->create(['event_id' => Event::factory()->create()->id, 'name' => 'Their Treble Choir']);
+
+    return ['user' => $user, 'event' => $event, 'foreign' => $foreign];
+}
+
+test('ensemble actions refuse another Event\'s ensemble', function (string $method) {
+    ['user' => $user, 'event' => $event, 'foreign' => $foreign] = ensembleScopeScenario();
+
+    Livewire::actingAs($user)
+        ->test(Show::class, ['event' => $event])
+        ->call($method, $foreign->id);
+})->with(['openEditEnsemble', 'saveEnsembleGrades', 'saveEnsembleVoiceParts'])->throws(ModelNotFoundException::class);
+
+test('another Event\'s ensemble grades and voice parts are left untouched', function () {
+    ['user' => $user, 'event' => $event, 'foreign' => $foreign] = ensembleScopeScenario();
+    EnsembleGrade::create(['ensemble_id' => $foreign->id, 'grade' => 5]);
+    $voicePart = VoicePart::factory()->create();
+    $foreign->voiceParts()->attach($voicePart->id);
+
+    $component = Livewire::actingAs($user)->test(Show::class, ['event' => $event])
+        ->set("ens_grades.{$foreign->id}", [])
+        ->set("ens_voice_parts.{$foreign->id}", []);
+
+    foreach (['saveEnsembleGrades', 'saveEnsembleVoiceParts'] as $method) {
+        expect(fn () => $component->call($method, $foreign->id))->toThrow(ModelNotFoundException::class);
+    }
+
+    expect(EnsembleGrade::where('ensemble_id', $foreign->id)->count())->toBe(1)
+        ->and($foreign->voiceParts()->count())->toBe(1);
+});
+
+test('the ensemble being edited and the Event cannot be swapped from the browser', function (string $property) {
+    ['user' => $user, 'event' => $event, 'foreign' => $foreign] = ensembleScopeScenario();
+
+    Livewire::actingAs($user)
+        ->test(Show::class, ['event' => $event])
+        ->set($property, $property === 'editingEnsembleId' ? $foreign->id : $foreign->event_id);
+})->with(['editingEnsembleId', 'event'])->throws(CannotUpdateLockedPropertyException::class);
+
+test('editing one of the Event\'s own ensembles still works', function () {
+    ['user' => $user, 'event' => $event] = ensembleScopeScenario();
+    $own = Ensemble::factory()->create(['event_id' => $event->id, 'name' => 'Mixed Chorus']);
+
+    Livewire::actingAs($user)
+        ->test(Show::class, ['event' => $event])
+        ->call('openEditEnsemble', $own->id)
+        ->assertSet('ens_name', 'Mixed Chorus')
+        ->set('ens_name', 'Mixed Chorus II')
+        ->call('saveEnsemble')
+        ->assertHasNoErrors()
+        ->set("ens_grades.{$own->id}", [9, 10])
+        ->call('saveEnsembleGrades', $own->id)
+        ->assertHasNoErrors();
+
+    expect($own->refresh()->name)->toBe('Mixed Chorus II')
+        ->and(EnsembleGrade::where('ensemble_id', $own->id)->pluck('grade')->map(fn ($g) => (int) $g)->sort()->values()->all())->toBe([9, 10]);
 });
