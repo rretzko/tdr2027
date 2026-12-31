@@ -57,7 +57,7 @@ class StudentClaimControllerTest extends TestCase
             'school' => $studio->id,
         ]);
 
-        $this->get($approveUrl)->assertOk()->assertSeeText('Request approved');
+        $this->post($approveUrl)->assertOk()->assertSeeText('Request approved');
 
         $row = StudentTeacher::where('student_id', $student->id)
             ->where('teacher_id', $requestingUser->teacher->id)
@@ -91,8 +91,8 @@ class StudentClaimControllerTest extends TestCase
             'school' => $studio->id,
         ]);
 
-        $this->get($approveUrl)->assertOk();
-        $this->get($approveUrl)->assertNotFound();
+        $this->post($approveUrl)->assertOk();
+        $this->post($approveUrl)->assertNotFound();
     }
 
     public function test_deny_deletes_pending_rows(): void
@@ -108,7 +108,7 @@ class StudentClaimControllerTest extends TestCase
             'school' => $studio->id,
         ]);
 
-        $this->get($denyUrl)->assertOk()->assertSeeText('Request denied');
+        $this->post($denyUrl)->assertOk()->assertSeeText('Request denied');
 
         $this->assertNull(StudentTeacher::find($pendingRow->id));
         $this->assertFalse(
@@ -131,5 +131,35 @@ class StudentClaimControllerTest extends TestCase
         $tampered = $validUrl.'X';
 
         $this->get($tampered)->assertForbidden();
+    }
+
+    public function test_opening_the_approve_or_deny_link_only_asks_and_changes_nothing(): void
+    {
+        $requestingUser = $this->makeTeacherUser();
+        $studio = School::factory()->create();
+        $student = Student::factory()->create();
+        $classOf = ClassOfCalculator::classOfFromGrade(10, $studio->senior_year);
+        $this->pendingClaimRow($requestingUser, $studio, $student->id, $classOf);
+        $params = ['student' => $student->id, 'teacher' => $requestingUser->teacher->id, 'school' => $studio->id];
+
+        // Mail scanners open every link in an email.
+        $this->get(UrlFacade::temporarySignedRoute('student-claim.approve', now()->addDays(7), $params))
+            ->assertOk()->assertSeeText('Approve request');
+        $this->get(UrlFacade::temporarySignedRoute('student-claim.deny', now()->addDays(7), $params))
+            ->assertOk()->assertSeeText('Deny request');
+
+        $row = StudentTeacher::where('student_id', $student->id)->where('teacher_id', $requestingUser->teacher->id)->sole();
+        $this->assertSame(ClaimStatus::Pending->value, $row->getRawOriginal('claim_status'));
+    }
+
+    public function test_the_post_still_requires_a_valid_signature(): void
+    {
+        $requestingUser = $this->makeTeacherUser();
+        $studio = School::factory()->create();
+        $student = Student::factory()->create();
+        $this->pendingClaimRow($requestingUser, $studio, $student->id, ClassOfCalculator::classOfFromGrade(10, $studio->senior_year));
+
+        $this->post(route('student-claim.approve.store', ['student' => $student->id, 'teacher' => $requestingUser->teacher->id, 'school' => $studio->id]))
+            ->assertForbidden();
     }
 }
