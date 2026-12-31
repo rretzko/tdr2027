@@ -180,7 +180,10 @@ test('revoking a verification stops the address vouching for itself', function (
 
 test('a studio auto-trusts its owner\'s account email only while nobody else is approved there', function () {
     $studio = School::factory()->create(['type' => 'studio']);
-    $owner = Teacher::factory()->create();
+    // Fixed personal-provider addresses, as studio owners typically use: the
+    // factory's random example.com/.org/.net emails sometimes share a domain,
+    // and a shared non-personal domain rightly counts as trusted.
+    $owner = Teacher::factory()->create(['user_id' => User::factory()->create(['email' => 'studio.owner@gmail.com'])->id]);
 
     expect(SchoolTeacher::trustsSchoolEmail($studio->id, $owner->id, $owner->user->email, null, $owner->user))->toBeTrue();
 
@@ -189,7 +192,7 @@ test('a studio auto-trusts its owner\'s account email only while nobody else is 
         'is_active' => true, 'school_email' => $owner->user->email, 'verified_at' => now(),
     ]);
 
-    $claimant = Teacher::factory()->create();
+    $claimant = Teacher::factory()->create(['user_id' => User::factory()->create(['email' => 'claimant@gmail.com'])->id]);
     expect(SchoolTeacher::trustsSchoolEmail($studio->id, $claimant->id, $claimant->user->email, null, $claimant->user))->toBeFalse();
 });
 
