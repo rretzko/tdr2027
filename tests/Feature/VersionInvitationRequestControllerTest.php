@@ -77,7 +77,7 @@ class VersionInvitationRequestControllerTest extends TestCase
             'user' => $eventManager->id,
         ]);
 
-        $this->get($approveUrl)->assertOk()->assertSeeText('Request approved');
+        $this->post($approveUrl)->assertOk()->assertSeeText('Request approved');
 
         $this->assertSame(VersionInvitationRequestStatus::Approved->value, $request->fresh()->getRawOriginal('status'));
         $this->assertSame($eventManager->id, $request->fresh()->decided_by_user_id);
@@ -129,7 +129,7 @@ class VersionInvitationRequestControllerTest extends TestCase
         ]);
 
         $this->assertGuest();
-        $this->get($approveUrl)->assertOk()->assertSeeText('Request approved');
+        $this->post($approveUrl)->assertOk()->assertSeeText('Request approved');
 
         $candidates = Candidate::where('version_id', $version->id)->get();
         $this->assertEqualsCanonicalizing($students->pluck('id')->all(), $candidates->pluck('student_id')->all());
@@ -159,8 +159,8 @@ class VersionInvitationRequestControllerTest extends TestCase
             'user' => $eventManagerB->id,
         ]);
 
-        $this->get($approveUrlA)->assertOk();
-        $this->get($approveUrlB)->assertOk()->assertSeeText('Already handled');
+        $this->post($approveUrlA)->assertOk();
+        $this->post($approveUrlB)->assertOk()->assertSeeText('Already handled');
 
         $this->assertSame($eventManagerA->id, $request->fresh()->decided_by_user_id);
         $this->assertSame(1, VersionInvitation::where('version_id', $version->id)->where('teacher_id', $teacher->id)->count());
@@ -179,7 +179,7 @@ class VersionInvitationRequestControllerTest extends TestCase
             'user' => $eventManager->id,
         ]);
 
-        $this->get($denyUrl)->assertOk()->assertSeeText('Request denied');
+        $this->post($denyUrl)->assertOk()->assertSeeText('Request denied');
 
         $this->assertSame(VersionInvitationRequestStatus::Denied->value, $request->fresh()->getRawOriginal('status'));
         $this->assertSame($eventManager->id, $request->fresh()->decided_by_user_id);
@@ -198,7 +198,7 @@ class VersionInvitationRequestControllerTest extends TestCase
             'user' => $eventManager->id,
         ]);
 
-        $this->get($denyUrl)->assertOk()->assertSee('mailto:'.$teacher->user->email, false);
+        $this->post($denyUrl)->assertOk()->assertSee('mailto:'.$teacher->user->email, false);
     }
 
     public function test_approve_is_forbidden_when_the_signed_user_does_not_hold_event_manager_on_this_event(): void
@@ -229,5 +229,25 @@ class VersionInvitationRequestControllerTest extends TestCase
         ]);
 
         $this->get($validUrl.'X')->assertForbidden();
+    }
+
+    public function test_opening_the_approve_or_deny_link_only_asks_and_changes_nothing(): void
+    {
+        Mail::fake();
+
+        $teacher = $this->makeTeacherUser();
+        $version = $this->makeVersion();
+        $eventManager = $this->makeEventManager($version);
+        $request = $this->pendingRequest($version, $teacher);
+        $params = ['versionInvitationRequest' => $request->id, 'user' => $eventManager->id];
+
+        // Mail scanners open every link in an email.
+        $this->get(UrlFacade::temporarySignedRoute('version-invitation-requests.approve', now()->addDays(7), $params))
+            ->assertOk()->assertSeeText('Approve request');
+        $this->get(UrlFacade::temporarySignedRoute('version-invitation-requests.deny', now()->addDays(7), $params))
+            ->assertOk()->assertSeeText('Deny request');
+
+        $this->assertSame(VersionInvitationRequestStatus::Pending->value, $request->refresh()->getRawOriginal('status'));
+        Mail::assertNothingSent();
     }
 }
