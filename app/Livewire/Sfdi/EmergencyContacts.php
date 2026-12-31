@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Sfdi;
 
 use App\Enums\EmergencyContactRelationship;
+use App\Livewire\Sfdi\Concerns\RespectsEventManagerPreview;
 use App\Models\EmergencyContact;
 use App\Models\Student;
 use App\Support\PhoneNormalizer;
@@ -23,6 +24,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class EmergencyContacts extends Component
 {
+    use RespectsEventManagerPreview;
+
     public ?int $editingEmergencyContactId = null;
 
     public string $ec_name = '';
@@ -66,6 +69,10 @@ class EmergencyContacts extends Component
 
     public function save(): void
     {
+        if ($this->refuseDuringPreview()) {
+            return;
+        }
+
         $this->validate([
             'ec_name' => ['required', 'string', 'max:255'],
             'ec_relationship' => ['required', 'string', 'in:'.implode(',', array_column(EmergencyContactRelationship::cases(), 'value'))],
@@ -99,6 +106,10 @@ class EmergencyContacts extends Component
 
     public function remove(int $emergencyContactId): void
     {
+        if ($this->refuseDuringPreview()) {
+            return;
+        }
+
         $this->findOwnedContact($emergencyContactId)->delete();
 
         Flux::toast('Emergency contact removed.');
@@ -109,6 +120,7 @@ class EmergencyContacts extends Component
         return view('livewire.sfdi.emergency-contacts', [
             'contacts' => $this->student()->emergencyContacts()->orderBy('name')->get(),
             'relationships' => EmergencyContactRelationship::cases(),
+            'previewSession' => $this->isEventManagerPreviewSession(),
         ]);
     }
 

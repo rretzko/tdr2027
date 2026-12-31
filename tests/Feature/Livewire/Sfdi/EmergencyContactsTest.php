@@ -133,3 +133,24 @@ test('editing an emergency contact prefills its phones formatted', function () {
         ->assertSet('ec_work_phone', '')
         ->assertSet('ec_home_phone', '(609) 555-0000');
 });
+
+test('a Student Preview session cannot add, edit or remove emergency contacts', function () {
+    $user = makeEmergencyContactsUser();
+    $ec = EmergencyContact::create(['student_id' => $user->student->id, 'name' => 'Real Parent', 'relationship' => 'mother']);
+    session(['impersonation_scope' => 'event_manager_student_preview']);
+
+    Livewire::actingAs($user)
+        ->test(EmergencyContacts::class)
+        ->assertSee('previewing this student')
+        ->call('addEmergencyContact')
+        ->set('ec_name', 'Someone Else')
+        ->set('ec_relationship', 'other')
+        ->call('save')
+        ->assertDispatched('toast-show')
+        ->call('editEmergencyContact', $ec->id)
+        ->set('ec_name', 'Renamed')
+        ->call('save')
+        ->call('remove', $ec->id);
+
+    expect(EmergencyContact::where('student_id', $user->student->id)->pluck('name')->all())->toBe(['Real Parent']);
+});

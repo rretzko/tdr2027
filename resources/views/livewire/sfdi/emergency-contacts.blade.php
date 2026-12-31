@@ -4,6 +4,12 @@
         <flux:button size="sm" icon="plus" wire:click="addEmergencyContact">Add</flux:button>
     </div>
 
+    @if ($previewSession)
+        <flux:callout icon="eye" variant="warning">
+            <flux:callout.text>You're previewing this student's pages. Changes here aren't saved.</flux:callout.text>
+        </flux:callout>
+    @endif
+
     @if ($contacts->isEmpty())
         <flux:card>
             <flux:text class="text-zinc-500">No emergency contacts yet.</flux:text>

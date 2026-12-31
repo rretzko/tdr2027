@@ -1,6 +1,12 @@
 <div class="flex flex-col gap-6">
     <flux:heading size="xl">Student Details</flux:heading>
 
+    @if ($previewSession)
+        <flux:callout icon="eye" variant="warning">
+            <flux:callout.text>You're previewing this student's pages. Changes here aren't saved.</flux:callout.text>
+        </flux:callout>
+    @endif
+
     @if ($grade !== null)
         <flux:callout icon="academic-cap">
             <flux:callout.text>You're in grade {{ $grade }}.</flux:callout.text>

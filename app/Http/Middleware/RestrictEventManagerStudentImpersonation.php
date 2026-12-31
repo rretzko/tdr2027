@@ -38,8 +38,9 @@ use Symfony\Component\HttpFoundation\Response;
  * (LivewireOrigin) under the same rules as a page load: sfdi.* (with the
  * candidate lock) or the shared routes. Allowing it outright let a tab
  * opened before the preview began keep running as the previewed student.
- * The write-action guards (Show::isEventManagerPreviewSession(),
- * School::join()) still check the session scope inside the component.
+ * Saves on the student pages themselves are refused inside each component
+ * (App\Livewire\Sfdi\Concerns\RespectsEventManagerPreview): the preview
+ * can open every page but change nothing on the real student's record.
  */
 class RestrictEventManagerStudentImpersonation
 {

@@ -150,3 +150,23 @@ test('a blank home address saves the other details and keeps any address on file
     expect($user->student->fresh()->height)->toBe(60)
         ->and(HomeAddress::where('student_id', $user->student->id)->value('address1'))->toBe('Old Address');
 });
+
+test('a Student Preview session cannot change the student\'s details or address', function () {
+    $user = makeStudentDetailsUser();
+    session(['impersonation_scope' => 'event_manager_student_preview']);
+
+    Livewire::actingAs($user)
+        ->test(StudentDetails::class)
+        ->assertSee('previewing this student')
+        ->set('shirt_size', 'lg')
+        ->set('height', '60')
+        ->set('home_address1', '1 Preview Way')
+        ->set('home_city', 'Anytown')
+        ->set('home_geo_state', 'nj')
+        ->set('home_zip_code', '08901')
+        ->call('update')
+        ->assertDispatched('toast-show');
+
+    expect($user->student->fresh()->height)->toBeNull()
+        ->and(HomeAddress::where('student_id', $user->student->id)->exists())->toBeFalse();
+});
